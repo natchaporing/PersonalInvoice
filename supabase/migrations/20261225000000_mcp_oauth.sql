@@ -137,3 +137,7 @@ grant execute on function public.mcp_grant(text) to anon, authenticated;
 grant execute on function public.mcp_save_session(text, text) to anon, authenticated;
 grant execute on function public.mcp_my_grants() to authenticated;
 grant execute on function public.mcp_revoke_grant(uuid) to authenticated;
+-- Hosted Supabase also grants new functions to anon directly (default privileges), not only through public.
+revoke execute on function public.mcp_create_code(text, text, text, text, text, text) from anon;
+revoke execute on function public.mcp_my_grants() from anon;
+revoke execute on function public.mcp_revoke_grant(uuid) from anon;
