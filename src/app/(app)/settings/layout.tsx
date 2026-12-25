@@ -1,6 +1,7 @@
 import { commercialMode } from "@/lib/mode";
 import { PageHeader } from "@/components/app-ui";
 import { getMessages } from "@/lib/i18n/server";
+import { mcpEnabled } from "@/lib/mcp/crypto";
 import { SettingsTabs } from "./settings-tabs";
 
 export default async function SettingsLayout({ children }: LayoutProps<"/settings">) {
@@ -8,7 +9,7 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
   return (
     <>
       <PageHeader title={m.settings.title} subtitle={m.settings.subtitle} />
-      <SettingsTabs billing={commercialMode()} />
+      <SettingsTabs billing={commercialMode()} connections={mcpEnabled()} />
       {children}
     </>
   );

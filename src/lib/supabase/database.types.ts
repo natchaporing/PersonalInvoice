@@ -911,6 +911,42 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      mcp_register_client: {
+        Args: { p_id: string; p_name: string; p_redirect_uris: string[] }
+        Returns: undefined
+      }
+      mcp_client: {
+        Args: { p_id: string }
+        Returns: Json
+      }
+      mcp_create_code: {
+        Args: { p_challenge: string; p_client_id: string; p_code_hash: string; p_redirect_uri: string; p_scope: string; p_session: string }
+        Returns: undefined
+      }
+      mcp_exchange_code: {
+        Args: { p_access_hash: string; p_challenge: string; p_client_id: string; p_code_hash: string; p_redirect_uri: string; p_refresh_hash: string; p_ttl_seconds: number }
+        Returns: Json
+      }
+      mcp_refresh: {
+        Args: { p_access_hash: string; p_client_id: string; p_new_refresh_hash: string; p_refresh_hash: string; p_ttl_seconds: number }
+        Returns: Json
+      }
+      mcp_grant: {
+        Args: { p_access_hash: string }
+        Returns: Json
+      }
+      mcp_save_session: {
+        Args: { p_access_hash: string; p_session: string }
+        Returns: undefined
+      }
+      mcp_my_grants: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; client: string; created_at: string; last_used_at: string | null }[]
+      }
+      mcp_revoke_grant: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       log_access: {
         Args: { p_ip: string; p_method: string; p_path: string; p_user_agent: string }
         Returns: undefined

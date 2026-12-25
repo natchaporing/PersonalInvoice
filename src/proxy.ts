@@ -3,7 +3,9 @@ import { type NextRequest, NextResponse } from "next/server";
 import { COMMERCIAL_ONLY, commercialMode } from "@/lib/mode";
 
 // Routes that work without a session.
-const PUBLIC = [/^\/login(\/|$)/, /^\/register(\/|$)/, /^\/welcome(\/|$)/, /^\/terms(\/|$)/, /^\/auth\//, /^\/verify(\/|$)/, /^\/art\//, /^\/api\/omise\/webhook$/, /^\/sign\//];
+const PUBLIC = [/^\/login(\/|$)/, /^\/register(\/|$)/, /^\/welcome(\/|$)/, /^\/terms(\/|$)/, /^\/auth\//, /^\/verify(\/|$)/, /^\/art\//, /^\/api\/omise\/webhook$/, /^\/sign\//,
+  // MCP connector: the endpoint checks its own bearer tokens; OAuth discovery, registration, token and consent are public.
+  /^\/\.well-known\//, /^\/api\/mcp$/, /^\/api\/oauth\//, /^\/oauth\/authorize$/];
 
 /** Refreshes the Supabase session on every request and sends signed-out visitors to /login. */
 export async function proxy(request: NextRequest) {
@@ -15,6 +17,8 @@ export async function proxy(request: NextRequest) {
     to.search = "";
     return NextResponse.redirect(to);
   }
+  // MCP and OAuth machine endpoints carry no browser session: skip the session refresh.
+  if (/^\/(api\/mcp$|api\/oauth\/|\.well-known\/)/.test(request.nextUrl.pathname)) return NextResponse.next();
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;

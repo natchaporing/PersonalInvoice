@@ -6,11 +6,12 @@ import { useMessages } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 
-export function SettingsTabs({ billing }: { billing: boolean }) {
+export function SettingsTabs({ billing, connections }: { billing: boolean; connections: boolean }) {
   const path = usePathname();
   const m = useMessages();
   const TABS = [
     { href: "/settings", label: m.settings.tabProfile },
+    ...(connections ? [{ href: "/settings/connections", label: m.mcp.tab }] : []),
     ...(billing ? [{ href: "/settings/billing", label: m.settings.tabBilling }] : []),
   ];
   if (TABS.length < 2) return null;

@@ -1,0 +1,418 @@
+import "server-only";
+import { z } from "zod";
+import { taxDocsForMonth } from "@/app/(app)/tax/data";
+import { unpaidCommissions } from "@/app/(app)/payees/unpaid";
+import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
+import { writeDraft } from "@/lib/data/drafts";
+import { DOC_TYPE_LABEL, DOC_TYPES, type DocType, DocumentInput, isAdjustment, isPayable, todayBangkok } from "@/lib/domain/documents";
+import { pp30Deadlines, salesTaxReport, vatSummary } from "@/lib/domain/reports";
+import { lineAmount, thbToSatang } from "@/lib/thai/money";
+import type { McpContext } from "./session";
+
+/** Satang → baht, as a number with two decimals. */
+const baht = (satang: number) => Math.round(satang) / 100;
+
+/** Strip characters that have meaning in a PostgREST `or` filter. */
+const safeLike = (q: string) => q.replace(/[%*,().:"\\]/g, " ").trim();
+
+const docTypeEnum = z.enum(DOC_TYPES as [DocType, ...DocType[]]);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+export interface ToolResult {
+  content: { type: "text"; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+}
+
+interface Tool<S extends z.ZodType> {
+  name: string;
+  title: string;
+  description: string;
+  input: S;
+  readOnly: boolean;
+  run: (ctx: McpContext & { origin: string }, args: z.infer<S>) => Promise<Record<string, unknown>>;
+}
+
+const tool = <S extends z.ZodType>(t: Tool<S>) => t as unknown as Tool<z.ZodType>;
+
+class ToolError extends Error {}
+
+const docUrl = (origin: string, id: string) => `${origin}/documents/${id}`;
+
+/* ------------------------------------------------------------------ tools */
+
+const getBusinessProfile = tool({
+  name: "get_business_profile",
+  title: "Business profile",
+  description:
+    "The seller's own details as printed on documents (name, tax ID, branch, address, VAT registration, default VAT rate), " +
+    "and the signers and approvers that can be put on a document.",
+  input: z.object({}),
+  readOnly: true,
+  async run({ supabase, ownerId }) {
+    const [p, { data: signers }] = await Promise.all([
+      getProfile(supabase, ownerId),
+      supabase.from("signatories").select("id, name_th, name_en, title_th, title_en").order("created_at"),
+    ]);
+    if (!p) return { profile: null, note: "The business profile has not been filled in yet (Settings in Tra)." };
+    return {
+      profile: {
+        name_th: p.name_th, name_en: p.name_en, tax_id: p.tax_id, branch_code: p.branch_code,
+        address_th: p.address_th, address_en: p.address_en, phone: p.phone, email: p.email,
+        vat_registered: p.vat_registered, default_vat_percent: p.default_vat_bps / 100,
+        bank: p.bank_name_th ? { bank: p.bank_name_th, account_name: p.bank_account_name, account_number: p.bank_account_number } : null,
+        promptpay: p.promptpay_id,
+      },
+      signatories: signers ?? [],
+    };
+  },
+});
+
+const searchCustomers = tool({
+  name: "search_customers",
+  title: "Search customers",
+  description: "Find customers by name (Thai or English) or tax ID. Leave query empty to list the most recent ones. Use the id when creating a document.",
+  input: z.object({
+    query: z.string().max(100).optional().describe("Part of the name or tax ID"),
+    limit: z.number().int().min(1).max(100).default(20),
+  }),
+  readOnly: true,
+  async run({ supabase }, { query, limit }) {
+    let q = supabase.from("customers").select("*").order("created_at", { ascending: false }).limit(limit);
+    const term = query ? safeLike(query) : "";
+    if (term) q = q.or(`name_th.ilike.*${term}*,name_en.ilike.*${term}*,tax_id.ilike.*${term.replace(/\D/g, "") || term}*`);
+    const { data, error } = await q;
+    if (error) throw new ToolError(error.message);
+    return {
+      customers: (data ?? []).map((c) => ({
+        id: c.id, name_th: c.name_th, name_en: c.name_en, tax_id: c.tax_id, branch_code: c.branch_code,
+        is_juristic: c.is_juristic, address_th: c.address_th, address_en: c.address_en, postcode: c.postcode,
+        email: c.email, phone: c.phone, remark: c.remark,
+      })),
+    };
+  },
+});
+
+const createCustomer = tool({
+  name: "create_customer",
+  title: "Create customer",
+  description:
+    "Add a customer. Tax invoices need the buyer's 13-digit tax ID and address (Revenue Code s.86/4), so include them when known. " +
+    "Search first to avoid duplicates.",
+  input: z.object({
+    name_th: z.string().trim().min(1).max(200).describe("Name as it should appear on documents (Thai, or the official name)"),
+    name_en: z.string().trim().max(200).optional(),
+    tax_id: z.string().transform((v) => v.replace(/[\s-]/g, "")).pipe(z.string().regex(/^\d{13}$/, "Tax ID must be 13 digits")).optional(),
+    branch_code: z.string().regex(/^\d{1,5}$/).transform((v) => v.padStart(5, "0")).default("00000").describe("00000 = head office"),
+    is_juristic: z.boolean().default(true).describe("true for a company (PND 53), false for an individual (PND 3)"),
+    address_th: z.string().trim().max(500).optional(),
+    address_en: z.string().trim().max(500).optional(),
+    postcode: z.string().regex(/^\d{5}$/).optional(),
+    email: z.string().trim().max(200).optional(),
+    phone: z.string().trim().max(50).optional(),
+    remark: z.string().trim().max(2000).optional().describe("Private note (contact channel, exceptions); never printed"),
+  }),
+  readOnly: false,
+  async run({ supabase }, args) {
+    const { data, error } = await supabase.from("customers").insert(args).select("id, name_th").single();
+    if (error) throw new ToolError(error.message);
+    return { created: data };
+  },
+});
+
+const listItems = tool({
+  name: "list_items",
+  title: "Product and service catalogue",
+  description: "Saved products and services with their unit, price and default VAT/withholding, to reuse on document lines.",
+  input: z.object({ query: z.string().max(100).optional() }),
+  readOnly: true,
+  async run({ supabase }, { query }) {
+    let q = supabase.from("items").select("*").order("name_th").limit(200);
+    const term = query ? safeLike(query) : "";
+    if (term) q = q.or(`name_th.ilike.*${term}*,name_en.ilike.*${term}*,code.ilike.*${term}*`);
+    const { data, error } = await q;
+    if (error) throw new ToolError(error.message);
+    return {
+      items: (data ?? []).map((i) => ({
+        id: i.id, code: i.code, name_th: i.name_th, name_en: i.name_en, unit: i.unit, unit_price: baht(i.unit_price),
+        vat_percent: i.default_vat_bps / 100, wht_percent: i.default_wht_bps / 100,
+      })),
+    };
+  },
+});
+
+const listDocuments = tool({
+  name: "list_documents",
+  title: "List documents",
+  description:
+    "Quotations, invoices, tax invoices, receipts and credit/debit notes, newest first. Amounts are in baht. " +
+    "unpaid_only lists issued invoices/tax invoices/debit notes that still have money owed.",
+  input: z.object({
+    type: docTypeEnum.optional(),
+    status: z.enum(["draft", "issued", "paid", "void"]).optional(),
+    customer_id: z.string().uuid().optional(),
+    from: isoDate.optional().describe("Issue date from (inclusive)"),
+    to: isoDate.optional().describe("Issue date to (inclusive)"),
+    unpaid_only: z.boolean().default(false),
+    limit: z.number().int().min(1).max(100).default(30),
+  }),
+  readOnly: true,
+  async run({ supabase, origin }, a) {
+    let q = supabase
+      .from("documents")
+      .select("id, doc_type, status, number, issue_date, due_date, total, net_receivable, customer_id, customer_snapshot")
+      .order("issue_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(a.unpaid_only ? 500 : a.limit);
+    if (a.type) q = q.eq("doc_type", a.type);
+    if (a.status) q = q.eq("status", a.status);
+    if (a.unpaid_only) q = q.eq("status", "issued").in("doc_type", DOC_TYPES.filter(isPayable));
+    if (a.customer_id) q = q.eq("customer_id", a.customer_id);
+    if (a.from) q = q.gte("issue_date", a.from);
+    if (a.to) q = q.lte("issue_date", a.to);
+    const { data: docs, error } = await q;
+    if (error) throw new ToolError(error.message);
+    const ids = (docs ?? []).map((d) => d.id);
+    const custIds = [...new Set((docs ?? []).filter((d) => !d.customer_snapshot && d.customer_id).map((d) => d.customer_id!))];
+    const [{ data: pays }, { data: custs }] = await Promise.all([
+      ids.length ? supabase.from("payments").select("document_id, amount").in("document_id", ids) : Promise.resolve({ data: [] as { document_id: string; amount: number }[] }),
+      custIds.length ? supabase.from("customers").select("id, name_th").in("id", custIds) : Promise.resolve({ data: [] as { id: string; name_th: string }[] }),
+    ]);
+    const paid = new Map<string, number>();
+    for (const p of pays ?? []) paid.set(p.document_id, (paid.get(p.document_id) ?? 0) + p.amount);
+    const today = todayBangkok();
+    let rows = (docs ?? []).map((d) => {
+      const outstanding = isPayable(d.doc_type) && d.status === "issued" ? Math.max(0, d.net_receivable - (paid.get(d.id) ?? 0)) : 0;
+      return {
+        id: d.id, type: d.doc_type, type_label: DOC_TYPE_LABEL[d.doc_type].en, status: d.status, number: d.number,
+        issue_date: d.issue_date, due_date: d.due_date,
+        customer: (d.customer_snapshot as { name_th?: string } | null)?.name_th ?? custs?.find((c) => c.id === d.customer_id)?.name_th ?? null,
+        total: baht(d.total), net_receivable: baht(d.net_receivable), paid: baht(paid.get(d.id) ?? 0), outstanding: baht(outstanding),
+        overdue: outstanding > 0 && !!d.due_date && d.due_date < today,
+        url: docUrl(origin, d.id),
+      };
+    });
+    if (a.unpaid_only) rows = rows.filter((r) => r.outstanding > 0).slice(0, a.limit);
+    return {
+      documents: rows,
+      ...(a.unpaid_only ? { total_outstanding: Math.round(rows.reduce((s, r) => s + r.outstanding * 100, 0)) / 100 } : {}),
+    };
+  },
+});
+
+const getDocument = tool({
+  name: "get_document",
+  title: "Get document",
+  description: "One document in full: parties, lines, totals, payments received and what is still owed. Give the id, or the document number (e.g. INV2026-0001).",
+  input: z.object({
+    id: z.string().uuid().optional(),
+    number: z.string().max(60).optional(),
+    type: docTypeEnum.optional().describe("Narrows a number that exists for several document types"),
+  }),
+  readOnly: true,
+  async run({ supabase, ownerId, origin }, a) {
+    let id = a.id;
+    if (!id) {
+      if (!a.number) throw new ToolError("Give the document id or number.");
+      let q = supabase.from("documents").select("id, doc_type").eq("number", a.number.trim());
+      if (a.type) q = q.eq("doc_type", a.type);
+      const { data } = await q;
+      if (!data?.length) throw new ToolError(`No document numbered ${a.number}.`);
+      if (data.length > 1) return { ambiguous: data.map((d) => ({ id: d.id, type: d.doc_type })), note: "Several documents share this number; ask again with the type or id." };
+      id = data[0].id;
+    }
+    const b = await getDocumentBundle(supabase, id, ownerId);
+    if (!b) throw new ToolError("Document not found.");
+    const d = b.doc;
+    const paid = paidAmount(b.payments);
+    return {
+      id: d.id, type: d.doc_type, type_label: DOC_TYPE_LABEL[d.doc_type].en, status: d.status, number: d.number,
+      issue_date: d.issue_date, due_date: d.due_date, valid_until: d.valid_until, lang: d.lang,
+      seller: { name: b.view.seller.nameTh, tax_id: b.view.seller.taxId },
+      buyer: { name: b.view.buyer.nameTh, name_en: b.view.buyer.nameEn, tax_id: b.view.buyer.taxId, address: b.view.buyer.addressTh, customer_id: d.customer_id },
+      lines: b.view.lines.map((l) => ({
+        description_th: l.descriptionTh, description_en: l.descriptionEn, code: l.code, quantity: l.qtyMilli / 1000, unit: l.unit,
+        unit_price: baht(l.unitPrice), discount: baht(l.discount ?? 0), vat_percent: (l.vatBps ?? d.vat_bps) / 100,
+        amount: baht(lineAmount(l) - (l.discount ?? 0)),
+      })),
+      prices_include_vat: d.prices_include_vat,
+      totals: {
+        subtotal: baht(d.subtotal), discount: baht(d.discount), taxable: baht(d.taxable), vat: baht(d.vat), total: baht(d.total),
+        wht_percent: d.wht_bps / 100, wht: baht(d.wht), net_receivable: baht(d.net_receivable),
+      },
+      payments: b.payments.map((p) => ({ paid_on: p.paid_on, amount: baht(p.amount), method: p.method, reference: p.reference })),
+      paid: baht(paid),
+      outstanding: isPayable(d.doc_type) && d.status === "issued" ? baht(Math.max(0, d.net_receivable - paid)) : 0,
+      reference_document: b.ref ? { id: b.ref.id, number: b.ref.number, type: b.ref.doc_type } : null,
+      reason: d.reason, notes: d.notes,
+      url: docUrl(origin, d.id),
+    };
+  },
+});
+
+const DraftLine = z.object({
+  description_th: z.string().trim().min(1).max(500).describe("Line description (Thai, or the main language)"),
+  description_en: z.string().trim().max(500).optional(),
+  product_code: z.string().trim().max(60).optional(),
+  quantity: z.number().positive().max(1_000_000),
+  unit: z.string().trim().max(30).default(""),
+  unit_price: z.number().min(0).describe("Price per unit in baht (before VAT unless prices_include_vat)"),
+  discount: z.number().min(0).default(0).describe("Line discount in baht"),
+  vat_percent: z.union([z.literal(7), z.literal(0)]).optional().describe("7 or 0; defaults to the business's VAT setting"),
+});
+
+const createDraftDocument = tool({
+  name: "create_draft_document",
+  title: "Create draft document",
+  description:
+    "Create a DRAFT quotation, invoice, tax invoice, receipt/tax invoice, or credit/debit note. Drafts have no number and are not legal documents: " +
+    "the owner reviews and issues them in Tra (the returned url). Amounts are in baht. Find the customer_id with search_customers " +
+    "(or create_customer). Credit/debit notes need ref_document_id (an issued document) and reason. Totals are calculated by Tra.",
+  input: z.object({
+    type: docTypeEnum,
+    customer_id: z.string().uuid(),
+    issue_date: isoDate.optional().describe("Defaults to today (Bangkok)"),
+    due_date: isoDate.optional().describe("For invoices"),
+    valid_until: isoDate.optional().describe("For quotations"),
+    lang: z.enum(["th", "en", "bilingual"]).default("bilingual"),
+    prices_include_vat: z.boolean().default(false),
+    wht_percent: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(5)]).default(0).describe("Withholding tax the customer deducts"),
+    discount: z.number().min(0).default(0).describe("Discount on the whole document, in baht"),
+    notes: z.string().trim().max(2000).optional(),
+    ref_document_id: z.string().uuid().optional(),
+    reason: z.string().trim().max(500).optional(),
+    signer_id: z.string().uuid().optional(),
+    approver_id: z.string().uuid().optional(),
+    lines: z.array(DraftLine).min(1).max(100),
+  }),
+  readOnly: false,
+  async run({ supabase, ownerId, origin }, a) {
+    const profile = await getProfile(supabase, ownerId);
+    const defaultVat = profile && !profile.vat_registered ? 0 : 700;
+    const { data: customer } = await supabase.from("customers").select("id, name_th, tax_id, address_th").eq("id", a.customer_id).maybeSingle();
+    if (!customer) throw new ToolError("Customer not found; use search_customers for the id.");
+    const parsed = DocumentInput.safeParse({
+      type: a.type,
+      customerId: a.customer_id,
+      issueDate: a.issue_date ?? todayBangkok(),
+      dueDate: a.due_date,
+      validUntil: a.valid_until,
+      showProductCode: a.lines.some((l) => !!l.product_code),
+      showUnit: a.lines.some((l) => !!l.unit),
+      signerId: a.signer_id,
+      approverId: a.approver_id,
+      lang: a.lang,
+      pricesIncludeVat: a.prices_include_vat,
+      whtBps: a.wht_percent * 100,
+      discount: thbToSatang(a.discount),
+      notes: a.notes,
+      refDocumentId: isAdjustment(a.type) ? a.ref_document_id : undefined,
+      reason: isAdjustment(a.type) ? a.reason : undefined,
+      lines: a.lines.map((l) => ({
+        productCode: l.product_code,
+        descriptionTh: l.description_th,
+        descriptionEn: l.description_en,
+        qtyMilli: Math.round(l.quantity * 1000),
+        unit: l.unit,
+        unitPrice: thbToSatang(l.unit_price),
+        discount: thbToSatang(l.discount),
+        vatBps: l.vat_percent === undefined ? defaultVat : l.vat_percent * 100,
+      })),
+    });
+    if (!parsed.success) {
+      // Name fields as this tool's arguments do (refDocumentId → ref_document_id, lines.0.qtyMilli → lines.0.quantity).
+      const field = (p: PropertyKey[]) =>
+        p.map(String).join(".").replace("qtyMilli", "quantity").replace("unitPrice", "unit_price").replace("whtBps", "wht_percent")
+          .replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`) || "input";
+      throw new ToolError(parsed.error.issues.map((i) => `${field(i.path)}: ${i.message}`).join("; "));
+    }
+    const saved = await writeDraft(supabase, ownerId, null, parsed.data);
+    if ("error" in saved) throw new ToolError(saved.error);
+    const { data: d } = await supabase.from("documents").select("subtotal, discount, taxable, vat, total, wht, net_receivable").eq("id", saved.id).single();
+    const warnings: string[] = [];
+    if ((a.type === "tax_invoice" || a.type === "receipt_tax_invoice") && (!customer.tax_id || !customer.address_th?.trim()))
+      warnings.push("The customer has no tax ID or address; a tax invoice needs both (Revenue Code s.86/4).");
+    return {
+      created: { id: saved.id, type: a.type, status: "draft", customer: customer.name_th },
+      totals: d ? {
+        subtotal: baht(d.subtotal), discount: baht(d.discount), taxable: baht(d.taxable), vat: baht(d.vat), total: baht(d.total),
+        wht: baht(d.wht), net_receivable: baht(d.net_receivable),
+      } : null,
+      warnings,
+      url: docUrl(origin, saved.id),
+      next_step: "Open the url to review, then issue it in Tra. Issuing assigns the number and cannot be undone.",
+    };
+  },
+});
+
+const listUnpaidCommissions = tool({
+  name: "list_unpaid_commissions",
+  title: "Unpaid commissions",
+  description: "Commissions still to pay to payees, by quotation (cancelled quotations excluded). net = amount after withholding tax, in baht.",
+  input: z.object({ payee_id: z.string().uuid().optional() }),
+  readOnly: true,
+  async run({ supabase }, { payee_id }) {
+    const rows = await unpaidCommissions(supabase, payee_id);
+    return {
+      commissions: rows.map((r) => ({
+        id: r.id, payee: r.payeeName, payee_id: r.payeeId, promptpay: r.promptpay, quotation: r.number, quotation_id: r.quotationId,
+        customer: r.customer, quotation_date: r.issueDate, net: baht(r.net),
+      })),
+      total_net: baht(rows.reduce((s, r) => s + r.net, 0)),
+    };
+  },
+});
+
+const vatReport = tool({
+  name: "vat_report",
+  title: "Monthly VAT report",
+  description: "Output VAT for a month (PP30): sales tax report lines, totals net of credit notes, and the filing deadlines. Amounts in baht.",
+  input: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use YYYY-MM").optional().describe("Defaults to this month") }),
+  readOnly: true,
+  async run({ supabase }, { month }) {
+    const m = month ?? todayBangkok().slice(0, 7);
+    const docs = await taxDocsForMonth(supabase, m);
+    const sum = vatSummary(docs, () => true);
+    return {
+      month: m,
+      summary: { taxable_sales: baht(sum.sales), output_vat: baht(sum.vat), documents: sum.documents },
+      deadlines: pp30Deadlines(m),
+      lines: salesTaxReport(docs, m).map((r) => ({
+        date: r.date, number: r.number, type: r.type, buyer: r.buyerName, buyer_tax_id: r.buyerTaxId, buyer_branch: r.buyerBranch,
+        taxable: baht(r.taxable), vat: baht(r.vat),
+      })),
+    };
+  },
+});
+
+export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, listItems, listDocuments, getDocument, createDraftDocument, listUnpaidCommissions, vatReport];
+
+/** tools/list entries. */
+export function toolList() {
+  return TOOLS.map((t) => ({
+    name: t.name,
+    title: t.title,
+    description: t.description,
+    inputSchema: z.toJSONSchema(t.input, { io: "input", target: "draft-2020-12" }),
+    annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false },
+  }));
+}
+
+/** tools/call. Tool failures are results with isError (the model sees them); unknown tools are protocol errors. */
+export async function callTool(ctx: McpContext & { origin: string }, name: string, args: unknown): Promise<ToolResult | null> {
+  const t = TOOLS.find((x) => x.name === name);
+  if (!t) return null;
+  const parsed = t.input.safeParse(args ?? {});
+  if (!parsed.success) {
+    const msg = parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ");
+    return { content: [{ type: "text", text: `Invalid arguments: ${msg}` }], isError: true };
+  }
+  try {
+    const out = await t.run(ctx, parsed.data);
+    return { content: [{ type: "text", text: JSON.stringify(out, null, 2) }], structuredContent: out };
+  } catch (e) {
+    const msg = e instanceof ToolError ? e.message : "Something went wrong in Tra.";
+    if (!(e instanceof ToolError)) console.error("mcp tool", name, e);
+    return { content: [{ type: "text", text: msg }], isError: true };
+  }
+}
