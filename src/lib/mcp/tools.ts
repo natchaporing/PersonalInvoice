@@ -30,6 +30,7 @@ interface Tool<S extends z.ZodType> {
   description: string;
   input: S;
   readOnly: boolean;
+  destructive?: boolean;
   run: (ctx: McpContext & { origin: string }, args: z.infer<S>) => Promise<Record<string, unknown>>;
 }
 
@@ -451,6 +452,28 @@ const updateDraftDocument = tool({
   },
 });
 
+const deleteDraftDocument = tool({
+  name: "delete_draft_document",
+  title: "Delete draft document",
+  description:
+    "Delete a DRAFT document for good, e.g. a duplicate or a draft the customer turned down. Drafts have no number, so nothing is " +
+    "lost from the tax record. Issued, paid and void documents cannot be deleted: the owner voids them or issues a credit note in Tra. " +
+    "Confirm with the user which draft (customer, total) before deleting.",
+  input: z.object({ id: z.string().uuid() }),
+  readOnly: false,
+  destructive: true,
+  async run({ supabase }, a) {
+    const { data: doc } = await supabase.from("documents").select("id, doc_type, status, total, customers(name_th)").eq("id", a.id).maybeSingle();
+    if (!doc) throw new ToolError("Document not found.");
+    if (doc.status !== "draft") throw new ToolError(`This document is ${doc.status}; only drafts can be deleted. Void it or issue a credit note in Tra.`);
+    const { data: gone, error } = await supabase.from("documents").delete().eq("id", a.id).eq("status", "draft").select("id");
+    if (error) throw new ToolError(error.message);
+    if (!gone?.length) throw new ToolError("The draft could not be deleted.");
+    const customer = (doc.customers as { name_th?: string } | null)?.name_th ?? null;
+    return { deleted: { id: doc.id, type: doc.doc_type, customer, total: baht(doc.total) } };
+  },
+});
+
 const listUnpaidCommissions = tool({
   name: "list_unpaid_commissions",
   title: "Unpaid commissions",
@@ -491,7 +514,7 @@ const vatReport = tool({
   },
 });
 
-export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, listItems, listDocuments, getDocument, createDraftDocument, updateDraftDocument, listUnpaidCommissions, vatReport];
+export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, listItems, listDocuments, getDocument, createDraftDocument, updateDraftDocument, deleteDraftDocument, listUnpaidCommissions, vatReport];
 
 /** tools/list entries. */
 export function toolList() {
@@ -500,7 +523,7 @@ export function toolList() {
     title: t.title,
     description: t.description,
     inputSchema: z.toJSONSchema(t.input, { io: "input", target: "draft-2020-12" }),
-    annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false },
+    annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: !!t.destructive, idempotentHint: t.readOnly || !!t.destructive, openWorldHint: false },
   }));
 }
 
