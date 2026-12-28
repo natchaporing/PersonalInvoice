@@ -8,7 +8,7 @@ export const LATEST_VERSION = SUPPORTED_VERSIONS[0];
 
 const INSTRUCTIONS =
   "Tra is the owner's Thai tax-document app (quotations, invoices, tax invoices, receipts, credit/debit notes, commissions). " +
-  "Amounts are in Thai baht. You can read data, create customers, and create, change or delete DRAFT documents; issuing a document (which gives it a legal number) " +
+  "Amounts are in Thai baht. You can read data, create and update customers, and create, change or delete DRAFT documents; issuing a document (which gives it a legal number) " +
   "is done by the owner in Tra, so after creating a draft give them its url. Dates are YYYY-MM-DD, Bangkok time.";
 
 export interface RpcMessage {

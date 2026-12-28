@@ -8,6 +8,7 @@ import { DOC_TYPE_LABEL, DOC_TYPES, type DocType, DocumentInput, isAdjustment, i
 import { pp30Deadlines, salesTaxReport, vatSummary } from "@/lib/domain/reports";
 import { lineAmount, thbToSatang } from "@/lib/thai/money";
 import type { McpContext } from "./session";
+import type { Database } from "@/lib/supabase/database.types";
 
 /** Satang → baht, as a number with two decimals. */
 const baht = (satang: number) => Math.round(satang) / 100;
@@ -118,6 +119,44 @@ const createCustomer = tool({
     const { data, error } = await supabase.from("customers").insert(args).select("id, name_th").single();
     if (error) throw new ToolError(error.message);
     return { created: data };
+  },
+});
+
+const updateCustomer = tool({
+  name: "update_customer",
+  title: "Update customer",
+  description:
+    "Change a customer's details: give its id (from search_customers) and only the fields to change; the rest stays as it is. " +
+    "Pass null to clear an optional field. Drafts pick up the change; issued documents keep the details printed on them.",
+  input: z.object({
+    id: z.string().uuid(),
+    name_th: z.string().trim().min(1).max(200).optional().describe("Name as it should appear on documents"),
+    name_en: z.string().trim().max(200).nullable().optional(),
+    tax_id: z.string().transform((v) => v.replace(/[\s-]/g, "")).pipe(z.string().regex(/^\d{13}$/, "Tax ID must be 13 digits")).nullable().optional(),
+    branch_code: z.string().regex(/^\d{1,5}$/).transform((v) => v.padStart(5, "0")).optional().describe("00000 = head office"),
+    is_juristic: z.boolean().optional().describe("true for a company (PND 53), false for an individual (PND 3)"),
+    address_th: z.string().trim().max(500).nullable().optional(),
+    address_en: z.string().trim().max(500).nullable().optional(),
+    postcode: z.string().regex(/^\d{5}$/).nullable().optional(),
+    email: z.string().trim().max(200).nullable().optional(),
+    phone: z.string().trim().max(50).nullable().optional(),
+    remark: z.string().trim().max(2000).nullable().optional().describe("Private note; never printed"),
+  }),
+  readOnly: false,
+  async run({ supabase }, { id, ...changes }) {
+    const patch = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)) as Database["public"]["Tables"]["customers"]["Update"];
+    if (!Object.keys(patch).length) throw new ToolError("Nothing to change; give at least one field.");
+    const { data, error } = await supabase.from("customers").update(patch).eq("id", id).select("*").maybeSingle();
+    if (error) throw new ToolError(error.message);
+    if (!data) throw new ToolError("Customer not found; use search_customers for the id.");
+    return {
+      updated: {
+        id: data.id, name_th: data.name_th, name_en: data.name_en, tax_id: data.tax_id, branch_code: data.branch_code,
+        is_juristic: data.is_juristic, address_th: data.address_th, address_en: data.address_en, postcode: data.postcode,
+        email: data.email, phone: data.phone, remark: data.remark,
+      },
+      changed: Object.keys(patch),
+    };
   },
 });
 
@@ -514,7 +553,7 @@ const vatReport = tool({
   },
 });
 
-export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, listItems, listDocuments, getDocument, createDraftDocument, updateDraftDocument, deleteDraftDocument, listUnpaidCommissions, vatReport];
+export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, updateCustomer, listItems, listDocuments, getDocument, createDraftDocument, updateDraftDocument, deleteDraftDocument, listUnpaidCommissions, vatReport];
 
 /** tools/list entries. */
 export function toolList() {
