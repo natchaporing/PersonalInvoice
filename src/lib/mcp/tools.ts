@@ -261,6 +261,102 @@ const DraftLine = z.object({
   vat_percent: z.union([z.literal(7), z.literal(0)]).optional().describe("7 or 0; defaults to the business's VAT setting"),
 });
 
+const DraftFields = {
+  customer_id: z.string().uuid(),
+  issue_date: isoDate.describe("Defaults to today (Bangkok)"),
+  due_date: isoDate.describe("For invoices"),
+  valid_until: isoDate.describe("For quotations"),
+  lang: z.enum(["th", "en", "bilingual"]),
+  prices_include_vat: z.boolean(),
+  wht_percent: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(5)]).describe("Withholding tax the customer deducts"),
+  discount: z.number().min(0).describe("Discount on the whole document, in baht"),
+  notes: z.string().trim().max(2000).describe("Printed on the document, e.g. payment terms"),
+  ref_document_id: z.string().uuid(),
+  reason: z.string().trim().max(500),
+  signer_id: z.string().uuid(),
+  approver_id: z.string().uuid(),
+  lines: z.array(DraftLine).min(1).max(100),
+};
+
+interface DraftArgs {
+  type: DocType;
+  customer_id: string;
+  issue_date?: string;
+  due_date?: string;
+  valid_until?: string;
+  reply_by?: string;
+  lang: "th" | "en" | "bilingual";
+  prices_include_vat: boolean;
+  wht_percent: number;
+  discount: number;
+  notes?: string;
+  ref_document_id?: string;
+  reason?: string;
+  signer_id?: string;
+  approver_id?: string;
+  lines: z.infer<typeof DraftLine>[];
+}
+
+/** Validate with the editor's own rules, save (create when id is null), and report totals. */
+async function saveDraftFromArgs({ supabase, ownerId, origin }: McpContext & { origin: string }, id: string | null, a: DraftArgs) {
+  const profile = await getProfile(supabase, ownerId);
+  const defaultVat = profile && !profile.vat_registered ? 0 : 700;
+  const { data: customer } = await supabase.from("customers").select("id, name_th, tax_id, address_th").eq("id", a.customer_id).maybeSingle();
+  if (!customer) throw new ToolError("Customer not found; use search_customers for the id.");
+  const parsed = DocumentInput.safeParse({
+    type: a.type,
+    customerId: a.customer_id,
+    issueDate: a.issue_date ?? todayBangkok(),
+    dueDate: a.due_date,
+    validUntil: a.valid_until,
+    replyBy: a.reply_by,
+    showProductCode: a.lines.some((l) => !!l.product_code),
+    showUnit: a.lines.some((l) => !!l.unit),
+    signerId: a.signer_id,
+    approverId: a.approver_id,
+    lang: a.lang,
+    pricesIncludeVat: a.prices_include_vat,
+    whtBps: a.wht_percent * 100,
+    discount: thbToSatang(a.discount),
+    notes: a.notes,
+    refDocumentId: isAdjustment(a.type) ? a.ref_document_id : undefined,
+    reason: isAdjustment(a.type) ? a.reason : undefined,
+    lines: a.lines.map((l) => ({
+      productCode: l.product_code,
+      descriptionTh: l.description_th,
+      descriptionEn: l.description_en,
+      qtyMilli: Math.round(l.quantity * 1000),
+      unit: l.unit,
+      unitPrice: thbToSatang(l.unit_price),
+      discount: thbToSatang(l.discount),
+      vatBps: l.vat_percent === undefined ? defaultVat : l.vat_percent * 100,
+    })),
+  });
+  if (!parsed.success) {
+    // Name fields as the tool's arguments do (refDocumentId → ref_document_id, lines.0.qtyMilli → lines.0.quantity).
+    const field = (p: PropertyKey[]) =>
+      p.map(String).join(".").replace("qtyMilli", "quantity").replace("unitPrice", "unit_price").replace("whtBps", "wht_percent")
+        .replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`) || "input";
+    throw new ToolError(parsed.error.issues.map((i) => `${field(i.path)}: ${i.message}`).join("; "));
+  }
+  const saved = await writeDraft(supabase, ownerId, id, parsed.data);
+  if ("error" in saved) throw new ToolError(saved.error);
+  const { data: d } = await supabase.from("documents").select("subtotal, discount, taxable, vat, total, wht, net_receivable").eq("id", saved.id).single();
+  const warnings: string[] = [];
+  if ((a.type === "tax_invoice" || a.type === "receipt_tax_invoice") && (!customer.tax_id || !customer.address_th?.trim()))
+    warnings.push("The customer has no tax ID or address; a tax invoice needs both (Revenue Code s.86/4).");
+  return {
+    document: { id: saved.id, type: a.type, status: "draft", customer: customer.name_th, notes: a.notes ?? null },
+    totals: d ? {
+      subtotal: baht(d.subtotal), discount: baht(d.discount), taxable: baht(d.taxable), vat: baht(d.vat), total: baht(d.total),
+      wht: baht(d.wht), net_receivable: baht(d.net_receivable),
+    } : null,
+    warnings,
+    url: docUrl(origin, saved.id),
+    next_step: "Open the url to review, then issue it in Tra. Issuing assigns the number and cannot be undone.",
+  };
+}
+
 const createDraftDocument = tool({
   name: "create_draft_document",
   title: "Create draft document",
@@ -270,78 +366,88 @@ const createDraftDocument = tool({
     "(or create_customer). Credit/debit notes need ref_document_id (an issued document) and reason. Totals are calculated by Tra.",
   input: z.object({
     type: docTypeEnum,
-    customer_id: z.string().uuid(),
-    issue_date: isoDate.optional().describe("Defaults to today (Bangkok)"),
-    due_date: isoDate.optional().describe("For invoices"),
-    valid_until: isoDate.optional().describe("For quotations"),
-    lang: z.enum(["th", "en", "bilingual"]).default("bilingual"),
-    prices_include_vat: z.boolean().default(false),
-    wht_percent: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(5)]).default(0).describe("Withholding tax the customer deducts"),
-    discount: z.number().min(0).default(0).describe("Discount on the whole document, in baht"),
-    notes: z.string().trim().max(2000).optional(),
-    ref_document_id: z.string().uuid().optional(),
-    reason: z.string().trim().max(500).optional(),
-    signer_id: z.string().uuid().optional(),
-    approver_id: z.string().uuid().optional(),
-    lines: z.array(DraftLine).min(1).max(100),
+    customer_id: DraftFields.customer_id,
+    issue_date: DraftFields.issue_date.optional(),
+    due_date: DraftFields.due_date.optional(),
+    valid_until: DraftFields.valid_until.optional(),
+    lang: DraftFields.lang.default("bilingual"),
+    prices_include_vat: DraftFields.prices_include_vat.default(false),
+    wht_percent: DraftFields.wht_percent.default(0),
+    discount: DraftFields.discount.default(0),
+    notes: DraftFields.notes.optional(),
+    ref_document_id: DraftFields.ref_document_id.optional(),
+    reason: DraftFields.reason.optional(),
+    signer_id: DraftFields.signer_id.optional(),
+    approver_id: DraftFields.approver_id.optional(),
+    lines: DraftFields.lines,
   }),
   readOnly: false,
-  async run({ supabase, ownerId, origin }, a) {
-    const profile = await getProfile(supabase, ownerId);
-    const defaultVat = profile && !profile.vat_registered ? 0 : 700;
-    const { data: customer } = await supabase.from("customers").select("id, name_th, tax_id, address_th").eq("id", a.customer_id).maybeSingle();
-    if (!customer) throw new ToolError("Customer not found; use search_customers for the id.");
-    const parsed = DocumentInput.safeParse({
-      type: a.type,
-      customerId: a.customer_id,
-      issueDate: a.issue_date ?? todayBangkok(),
-      dueDate: a.due_date,
-      validUntil: a.valid_until,
-      showProductCode: a.lines.some((l) => !!l.product_code),
-      showUnit: a.lines.some((l) => !!l.unit),
-      signerId: a.signer_id,
-      approverId: a.approver_id,
-      lang: a.lang,
-      pricesIncludeVat: a.prices_include_vat,
-      whtBps: a.wht_percent * 100,
-      discount: thbToSatang(a.discount),
-      notes: a.notes,
-      refDocumentId: isAdjustment(a.type) ? a.ref_document_id : undefined,
-      reason: isAdjustment(a.type) ? a.reason : undefined,
-      lines: a.lines.map((l) => ({
-        productCode: l.product_code,
-        descriptionTh: l.description_th,
-        descriptionEn: l.description_en,
-        qtyMilli: Math.round(l.quantity * 1000),
+  async run(ctx, a) {
+    return saveDraftFromArgs(ctx, null, a);
+  },
+});
+
+const updateDraftDocument = tool({
+  name: "update_draft_document",
+  title: "Update draft document",
+  description:
+    "Change a DRAFT document: give its id and only the fields to change; everything else stays as it is. lines, when given, replaces " +
+    "all the lines. Pass null to clear an optional field (notes, due_date, valid_until, signer_id, approver_id). The type cannot change. " +
+    "Issued, paid or void documents cannot be changed. Totals are recalculated by Tra.",
+  input: z.object({
+    id: z.string().uuid(),
+    customer_id: DraftFields.customer_id.optional(),
+    issue_date: DraftFields.issue_date.optional(),
+    due_date: DraftFields.due_date.nullable().optional(),
+    valid_until: DraftFields.valid_until.nullable().optional(),
+    lang: DraftFields.lang.optional(),
+    prices_include_vat: DraftFields.prices_include_vat.optional(),
+    wht_percent: DraftFields.wht_percent.optional(),
+    discount: DraftFields.discount.optional(),
+    notes: DraftFields.notes.nullable().optional(),
+    ref_document_id: DraftFields.ref_document_id.optional(),
+    reason: DraftFields.reason.optional(),
+    signer_id: DraftFields.signer_id.nullable().optional(),
+    approver_id: DraftFields.approver_id.nullable().optional(),
+    lines: DraftFields.lines.optional(),
+  }),
+  readOnly: false,
+  async run(ctx, a) {
+    const { supabase } = ctx;
+    const { data: doc } = await supabase.from("documents").select("*").eq("id", a.id).maybeSingle();
+    if (!doc) throw new ToolError("Document not found.");
+    if (doc.status !== "draft") throw new ToolError(`This document is ${doc.status}; only drafts can be changed.`);
+    if (!doc.customer_id && !a.customer_id) throw new ToolError("The draft has no customer; give customer_id.");
+    const { data: rows } = await supabase.from("document_lines").select("*").eq("document_id", a.id).order("position");
+    const keep = <T,>(v: T | null | undefined, current: T | null | undefined) => (v === undefined ? current ?? undefined : v ?? undefined);
+    const merged: DraftArgs = {
+      type: doc.doc_type,
+      customer_id: a.customer_id ?? doc.customer_id!,
+      issue_date: a.issue_date ?? doc.issue_date,
+      due_date: keep(a.due_date, doc.due_date),
+      valid_until: keep(a.valid_until, doc.valid_until),
+      reply_by: doc.reply_by ?? undefined,
+      lang: a.lang ?? (doc.lang as DraftArgs["lang"]),
+      prices_include_vat: a.prices_include_vat ?? doc.prices_include_vat,
+      wht_percent: a.wht_percent ?? doc.wht_bps / 100,
+      discount: a.discount ?? doc.discount / 100,
+      notes: keep(a.notes, doc.notes),
+      ref_document_id: a.ref_document_id ?? doc.ref_document_id ?? undefined,
+      reason: a.reason ?? doc.reason ?? undefined,
+      signer_id: keep(a.signer_id, doc.signer_id),
+      approver_id: keep(a.approver_id, doc.approver_id),
+      lines: a.lines ?? (rows ?? []).map((l) => ({
+        description_th: l.description_th,
+        description_en: l.description_en ?? undefined,
+        product_code: l.product_code ?? undefined,
+        quantity: l.qty_milli / 1000,
         unit: l.unit,
-        unitPrice: thbToSatang(l.unit_price),
-        discount: thbToSatang(l.discount),
-        vatBps: l.vat_percent === undefined ? defaultVat : l.vat_percent * 100,
+        unit_price: l.unit_price / 100,
+        discount: l.discount / 100,
+        vat_percent: (l.vat_bps === 0 ? 0 : 7) as 0 | 7,
       })),
-    });
-    if (!parsed.success) {
-      // Name fields as this tool's arguments do (refDocumentId → ref_document_id, lines.0.qtyMilli → lines.0.quantity).
-      const field = (p: PropertyKey[]) =>
-        p.map(String).join(".").replace("qtyMilli", "quantity").replace("unitPrice", "unit_price").replace("whtBps", "wht_percent")
-          .replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`) || "input";
-      throw new ToolError(parsed.error.issues.map((i) => `${field(i.path)}: ${i.message}`).join("; "));
-    }
-    const saved = await writeDraft(supabase, ownerId, null, parsed.data);
-    if ("error" in saved) throw new ToolError(saved.error);
-    const { data: d } = await supabase.from("documents").select("subtotal, discount, taxable, vat, total, wht, net_receivable").eq("id", saved.id).single();
-    const warnings: string[] = [];
-    if ((a.type === "tax_invoice" || a.type === "receipt_tax_invoice") && (!customer.tax_id || !customer.address_th?.trim()))
-      warnings.push("The customer has no tax ID or address; a tax invoice needs both (Revenue Code s.86/4).");
-    return {
-      created: { id: saved.id, type: a.type, status: "draft", customer: customer.name_th },
-      totals: d ? {
-        subtotal: baht(d.subtotal), discount: baht(d.discount), taxable: baht(d.taxable), vat: baht(d.vat), total: baht(d.total),
-        wht: baht(d.wht), net_receivable: baht(d.net_receivable),
-      } : null,
-      warnings,
-      url: docUrl(origin, saved.id),
-      next_step: "Open the url to review, then issue it in Tra. Issuing assigns the number and cannot be undone.",
     };
+    return saveDraftFromArgs(ctx, a.id, merged);
   },
 });
 
@@ -385,7 +491,7 @@ const vatReport = tool({
   },
 });
 
-export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, listItems, listDocuments, getDocument, createDraftDocument, listUnpaidCommissions, vatReport];
+export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, listItems, listDocuments, getDocument, createDraftDocument, updateDraftDocument, listUnpaidCommissions, vatReport];
 
 /** tools/list entries. */
 export function toolList() {
