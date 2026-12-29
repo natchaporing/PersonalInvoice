@@ -4,6 +4,7 @@
 import { contracts } from "./contracts";
 import { dashboard } from "./dashboard";
 import { docs } from "./docs";
+import { activity } from "./activity";
 import { mcp } from "./mcp";
 import { money } from "./money";
 import { profile } from "./profile";
@@ -34,6 +35,7 @@ export const en = {
   ...money.en,
   ...profile.en,
   ...mcp.en,
+  ...activity.en,
   validation: {
     required: (label: string) => `${label} is required`,
     taxId13: "Tax ID must be 13 digits",

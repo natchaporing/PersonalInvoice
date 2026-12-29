@@ -16,6 +16,8 @@ import { docTypeLabel } from "@/lib/i18n/format";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { formatTHB } from "@/lib/thai/money";
+import { documentActivity } from "@/lib/data/activity";
+import { ActivityPanel } from "./activity-panel";
 import { DocumentActions } from "./document-actions";
 import { CommissionPanel } from "./commission-panel";
 import { ContractPanel } from "./contract-panel";
@@ -80,6 +82,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
   const sourceDoc = parent.data?.find((d) => d.id === doc.source_document_id);
   const receipt = receipts.data?.[0];
   const [m, locale] = await Promise.all([getMessages(), getLocale()]);
+  const activityEntries = await documentActivity(supabase, id, locale);
   const t = m.docs.detail;
 
   return (
@@ -175,6 +178,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
           {doc.wht > 0 && doc.doc_type !== "quotation" && doc.status !== "draft" && doc.status !== "void" && (
             <WhtPanel documentId={id} certificates={certRows} expectedWht={doc.wht} taxable={doc.taxable} today={today} />
           )}
+          <ActivityPanel entries={activityEntries} locale={locale} m={m} />
         </div>
 
         <aside aria-label={t.documentAside} className="xl:sticky xl:top-6 xl:self-start">

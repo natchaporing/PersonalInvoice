@@ -23,6 +23,7 @@ export type Database = {
           document_id: string | null
           id: number
           owner_id: string
+          via: string
         }
         Insert: {
           action: string
@@ -31,6 +32,7 @@ export type Database = {
           document_id?: string | null
           id?: never
           owner_id?: string
+          via?: string
         }
         Update: {
           action?: string
@@ -39,6 +41,7 @@ export type Database = {
           document_id?: string | null
           id?: never
           owner_id?: string
+          via?: string
         }
         Relationships: []
       }

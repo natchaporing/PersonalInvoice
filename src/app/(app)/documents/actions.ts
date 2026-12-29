@@ -117,7 +117,7 @@ async function markDeliveredImpl(id: string, via: "paper" | "etax_email" | null)
 }
 
 async function voidDocumentImpl(id: string): Promise<FormState> {
-  const { supabase, user } = await requireUser();
+  const { supabase } = await requireUser();
   const { data: payments } = await supabase.from("payments").select("amount").eq("document_id", id);
   if (payments?.length) return { error: "This document has payments recorded. Issue a credit note instead of voiding it." };
   const { error } = await supabase
@@ -126,7 +126,6 @@ async function voidDocumentImpl(id: string): Promise<FormState> {
     .eq("id", id)
     .eq("status", "issued");
   if (error) return { error: error.message };
-  await supabase.from("audit_log").insert({ owner_id: user.id, document_id: id, action: "voided" });
   revalidateDocs(id);
   return { message: "Document voided. Its number stays used and it remains on record." };
 }
@@ -172,10 +171,11 @@ async function recordPaymentImpl(documentId: string, _: FormState, form: FormDat
 
   const { data: all } = await supabase.from("payments").select("amount").eq("document_id", documentId);
   const paid = paidAmount(all ?? []);
+  // Log the payment before the status change, so "fully paid" follows it in the activity log.
+  await supabase.from("audit_log").insert({ owner_id: user.id, document_id: documentId, action: "payment", detail: { amount: parsed.data.amount } });
   if (paid >= doc.net_receivable && doc.status === "issued") {
     await supabase.from("documents").update({ status: "paid" }).eq("id", documentId);
   }
-  await supabase.from("audit_log").insert({ owner_id: user.id, document_id: documentId, action: "payment", detail: { amount: parsed.data.amount } });
   revalidateDocs(documentId);
   revalidatePath("/payments");
   return { message: paid >= doc.net_receivable ? "Payment recorded. The document is now paid." : "Payment recorded." };

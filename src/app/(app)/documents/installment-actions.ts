@@ -51,16 +51,21 @@ async function saveInstallmentPlanImpl(quotationId: string, rows: { label: strin
     .from("installments")
     .insert(clean.map((r, i) => ({ quotation_id: quotationId, position: i + 1, label: r.label, pct_bps: r.pctBps, amount: amounts[i] })));
   if (error) return { error: error.message };
+  await supabase.from("audit_log").insert({
+    owner_id: q.owner_id, document_id: quotationId, action: "installment_plan",
+    detail: { parts: clean.map((r) => ({ label: r.label, pct: r.pctBps / 100 })) },
+  });
   refresh(quotationId);
   return { message: "Installment plan saved." };
 }
 
 async function deleteInstallmentPlanImpl(quotationId: string): Promise<FormState> {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const { count } = await supabase.from("documents").select("id", { count: "exact", head: true }).eq("quotation_id", quotationId).neq("status", "void");
   if (count) return { error: "Installments already have invoices. Void those documents first." };
-  const { error } = await supabase.from("installments").delete().eq("quotation_id", quotationId);
+  const { data: removed, error } = await supabase.from("installments").delete().eq("quotation_id", quotationId).select("id");
   if (error) return { error: error.message };
+  if (removed?.length) await supabase.from("audit_log").insert({ owner_id: user.id, document_id: quotationId, action: "installment_plan_removed" });
   refresh(quotationId);
   return { message: "Installment plan removed." };
 }

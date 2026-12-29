@@ -1,6 +1,7 @@
 import { contracts } from "./contracts";
 import { dashboard } from "./dashboard";
 import { docs } from "./docs";
+import { activity } from "./activity";
 import { mcp } from "./mcp";
 import { money } from "./money";
 import { profile } from "./profile";
@@ -32,6 +33,7 @@ export const th: Messages = {
   ...money.th,
   ...profile.th,
   ...mcp.th,
+  ...activity.th,
   validation: {
     required: (label) => `กรุณากรอก${label}`,
     taxId13: "เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก",

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { taxDocsForMonth } from "@/app/(app)/tax/data";
 import { unpaidCommissions } from "@/app/(app)/payees/unpaid";
 import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
+import { documentActivity } from "@/lib/data/activity";
 import { writeDraft } from "@/lib/data/drafts";
 import { DOC_TYPE_LABEL, DOC_TYPES, type DocType, DocumentInput, isAdjustment, isPayable, todayBangkok } from "@/lib/domain/documents";
 import { pp30Deadlines, salesTaxReport, vatSummary } from "@/lib/domain/reports";
@@ -243,7 +244,7 @@ const listDocuments = tool({
 const getDocument = tool({
   name: "get_document",
   title: "Get document",
-  description: "One document in full: parties, lines, totals, payments received and what is still owed. Give the id, or the document number (e.g. INV2026-0001).",
+  description: "One document in full: parties, lines, totals, payments received, what is still owed, and its activity log (newest first). Give the id, or the document number (e.g. INV2026-0001).",
   input: z.object({
     id: z.string().uuid().optional(),
     number: z.string().max(60).optional(),
@@ -265,7 +266,9 @@ const getDocument = tool({
     if (!b) throw new ToolError("Document not found.");
     const d = b.doc;
     const paid = paidAmount(b.payments);
+    const activity = (await documentActivity(supabase, id, "en", 50)).map((e) => ({ at: e.at, what: e.text, via: e.via }));
     return {
+      activity,
       id: d.id, type: d.doc_type, type_label: DOC_TYPE_LABEL[d.doc_type].en, status: d.status, number: d.number,
       issue_date: d.issue_date, due_date: d.due_date, valid_until: d.valid_until, lang: d.lang,
       seller: { name: b.view.seller.nameTh, tax_id: b.view.seller.taxId },

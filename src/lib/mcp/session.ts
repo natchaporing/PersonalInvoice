@@ -24,7 +24,8 @@ export function clientFor(accessToken: string): DB {
   const { url, key } = supabaseEnv();
   return createSupabase<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    // x-tra-via marks what this client writes as done through the connector in the activity log.
+    global: { headers: { Authorization: `Bearer ${accessToken}`, "x-tra-via": "claude" } },
   });
 }
 
