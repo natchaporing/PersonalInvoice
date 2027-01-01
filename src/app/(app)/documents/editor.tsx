@@ -17,7 +17,7 @@ import {
   carriesVat,
   type CustomerSnapshot,
   DOC_TYPE_LABEL,
-  DOC_TYPES,
+  docTypesFor,
   type DocType,
   EMPTY_SELLER,
   isAdjustment,
@@ -99,6 +99,7 @@ export function DocumentEditor({
   customers,
   items,
   seller,
+  vatRegistered,
   vatBps,
   refs,
   signatories,
@@ -109,6 +110,8 @@ export function DocumentEditor({
   items: Tables<"items">[];
   seller: SellerSnapshot | null;
   vatBps: number;
+  /** False hides everything about VAT and the tax documents. */
+  vatRegistered: boolean;
   refs: RefOption[];
   signatories: Tables<"signatories">[];
 }) {
@@ -124,7 +127,7 @@ export function DocumentEditor({
 
   const customer = customers.find((c) => c.id === v.customerId);
   const adjustment = isAdjustment(v.type);
-  const withVat = carriesVat(v.type);
+  const withVat = vatRegistered && carriesVat(v.type);
   const hasDueDate = v.type !== "quotation" && !isReceipt(v.type);
   const vatOf = (l: EditorLine) => (withVat ? l.vatBps : 0);
   const rates = new Set(v.lines.map((l) => l.vatBps));
@@ -250,7 +253,7 @@ export function DocumentEditor({
           <CardContent className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <Field label={t.type} htmlFor="type" error={e.type}>
               <NativeSelect id="type" value={v.type} onChange={(ev) => set("type", ev.target.value as DocType)} disabled={!!id && adjustment}>
-                {DOC_TYPES.map((k) => (<option key={k} value={k}>{DOC_TYPE_LABEL[k][locale]}</option>))}
+                {docTypesFor(vatRegistered).map((k) => (<option key={k} value={k}>{DOC_TYPE_LABEL[k][locale]}</option>))}
               </NativeSelect>
             </Field>
             <Field
@@ -376,7 +379,7 @@ export function DocumentEditor({
                   <option value="0">{t.vatNone}</option>
                 </NativeSelect>
               </Field>
-            ) : (
+            ) : vatRegistered && (
               <p className="text-[13px] text-muted-foreground sm:col-span-3">{t.receiptNote}</p>
             )}
             <Field className={withVat ? "sm:col-span-2" : "sm:col-span-3"} label={t.notes} htmlFor="notes">

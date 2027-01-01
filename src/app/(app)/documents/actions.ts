@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
 import { writeDraft } from "@/lib/data/drafts";
-import { customerSnapshot, DocumentInput, isPayable, isTaxDocument, sellerSnapshot, signatorySnapshot } from "@/lib/domain/documents";
+import { customerSnapshot, DocumentInput, isPayable, isTaxDocument, NOT_VAT_REGISTERED, sellerSnapshot, signatorySnapshot } from "@/lib/domain/documents";
 import { fieldErrors, type FormState, invalid, money, optText } from "@/lib/domain/forms";
 import { generateSignedPdf } from "@/lib/pdf/generate";
 import { requireUser } from "@/lib/supabase/server";
@@ -47,6 +47,7 @@ async function issueDocumentImpl(id: string, allowIncompleteBuyer = false): Prom
   if (!bundle) return { error: "Document not found." };
   const profile = await getProfile(supabase, user.id);
   if (!profile) return { error: "Complete your business profile in Settings before issuing." };
+  if (!profile.vat_registered && (isTaxDocument(bundle.doc.doc_type) || bundle.doc.vat > 0)) return { error: NOT_VAT_REGISTERED };
   if (!bundle.customer) return { error: "The customer for this document no longer exists." };
 
   // Freeze the signer and approver as they are now (name, title and signature image).

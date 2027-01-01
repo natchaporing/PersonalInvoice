@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getProfile } from "@/lib/data/documents";
-import { type DocumentInput, isAdjustment, totalsFor } from "@/lib/domain/documents";
+import { type DocumentInput, isAdjustment, isTaxDocument, NOT_VAT_REGISTERED, totalsFor } from "@/lib/domain/documents";
 import type { Database } from "@/lib/supabase/database.types";
 import { lineAmount } from "@/lib/thai/money";
 
@@ -12,6 +12,7 @@ export async function writeDraft(supabase: DB, ownerId: string, id: string | nul
   const profile = await getProfile(supabase, ownerId);
   const vatBps = profile?.default_vat_bps ?? 700;
   const t = totalsFor(input, vatBps);
+  if (profile && !profile.vat_registered && (isTaxDocument(input.type) || t.vat > 0)) return { error: NOT_VAT_REGISTERED };
 
   if (isAdjustment(input.type) && input.refDocumentId) {
     const { data: ref } = await supabase.from("documents").select("status, doc_type").eq("id", input.refDocumentId).maybeSingle();

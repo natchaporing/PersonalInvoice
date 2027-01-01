@@ -32,6 +32,10 @@ const TH: Record<string, string> = {
   "Installment not found.": "ไม่พบงวดนี้",
   "The quotation is void or missing.": "ใบเสนอราคาถูกยกเลิกหรือไม่พบ",
   "Only an issued invoice can get a receipt/tax invoice.": "ออกใบเสร็จรับเงิน/ใบกำกับภาษีได้เฉพาะใบแจ้งหนี้ที่ออกแล้ว",
+  "You are not VAT-registered, so this document cannot be a tax invoice or charge VAT. Edit it and save it again.":
+    "คุณยังไม่ได้จดทะเบียน VAT เอกสารนี้จึงเป็นใบกำกับภาษีหรือคิด VAT ไม่ได้ กดแก้ไขแล้วบันทึกใหม่",
+  "This invoice charges VAT, but you are not VAT-registered. Void it and issue one without VAT.":
+    "ใบแจ้งหนี้นี้คิด VAT แต่คุณยังไม่ได้จดทะเบียน VAT ให้ยกเลิกแล้วออกใหม่แบบไม่มี VAT",
   "Rate must be more than 0": "อัตราต้องมากกว่า 0",
   "Unsupported rate": "อัตราไม่รองรับ",
   "Enter the commission rate": "กรอกอัตราค่านายหน้า",

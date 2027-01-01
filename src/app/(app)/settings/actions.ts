@@ -17,6 +17,7 @@ function profileSchema(m: Messages) {
     name_en: f.optText(200),
     tax_id: f.taxId.refine((v) => !isJuristicTaxId(v), t.errIndividual),
     branch_code: f.branchCode,
+    vat_registered: z.preprocess((v) => v !== "0", z.boolean()),
     address_th: f.reqText(t.addressTh, 500),
     address_en: f.optText(500),
     phone: f.optText(50),

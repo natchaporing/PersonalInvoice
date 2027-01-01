@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const commercial = commercialMode();
   const { access } = await getAccess();
   const m = await getMessages();
-  const { data: profile } = await supabase.from("business_profiles").select("name_th").eq("owner_id", user.id).maybeSingle();
+  const { data: profile } = await supabase.from("business_profiles").select("name_th, vat_registered").eq("owner_id", user.id).maybeSingle();
   return (
     <div className="flex min-h-screen flex-col">
       <header className="relative overflow-hidden bg-cobalt-deep text-white">
@@ -44,7 +44,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
       <div className="flex-1 md:grid md:grid-cols-[236px_minmax(0,1fr)]">
         <aside className="border-b bg-card md:border-r md:border-b-0">
-          <Sidebar />
+          <Sidebar reports={profile?.vat_registered ?? true} />
         </aside>
         <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-8">
           {commercial && access.kind === "trial" && (

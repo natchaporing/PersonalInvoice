@@ -54,6 +54,8 @@ export function fillTokens(text: string, f: ContractFacts, d: ContractDates, lan
 /** The standard agreement: scope, term, payment, acceptance, revisions, IP, confidentiality, termination, liability, law. */
 export function defaultClauses(f: ContractFacts): Clause[] {
   const wht = f.whtBps > 0;
+  // Without VAT the seller may not promise a tax invoice.
+  const vat = f.vat > 0;
   return [
     {
       kind: "scope",
@@ -73,10 +75,12 @@ export function defaultClauses(f: ContractFacts): Clause[] {
       title_th: "ค่าจ้างและการชำระเงิน",
       title_en: "Fee and payment",
       body_th:
-        "ค่าจ้างตามสัญญานี้เป็นเงิน {{price}} บาท ภาษีมูลค่าเพิ่ม {{vat}} บาท รวมเป็นเงินทั้งสิ้น {{total}} บาท ผู้ว่าจ้างจะชำระตามงวดด้านล่างภายใน 7 วันนับจากวันที่ได้รับใบแจ้งหนี้ ผู้รับจ้างจะออกใบเสร็จรับเงิน/ใบกำกับภาษีเมื่อได้รับชำระแต่ละงวด" +
+        (vat ? "ค่าจ้างตามสัญญานี้เป็นเงิน {{price}} บาท ภาษีมูลค่าเพิ่ม {{vat}} บาท รวมเป็นเงินทั้งสิ้น {{total}} บาท" : "ค่าจ้างตามสัญญานี้เป็นเงิน {{total}} บาท") +
+        ` ผู้ว่าจ้างจะชำระตามงวดด้านล่างภายใน 7 วันนับจากวันที่ได้รับใบแจ้งหนี้ ผู้รับจ้างจะออก${vat ? "ใบเสร็จรับเงิน/ใบกำกับภาษี" : "ใบเสร็จรับเงิน"}เมื่อได้รับชำระแต่ละงวด` +
         (wht ? " หากผู้ว่าจ้างหักภาษี ณ ที่จ่าย ผู้ว่าจ้างจะส่งหนังสือรับรองการหักภาษี ณ ที่จ่ายให้ผู้รับจ้าง" : ""),
       body_en:
-        "The fee is {{price}} baht plus VAT of {{vat}} baht, {{total}} baht in total. The Client pays each instalment below within 7 days of receiving the invoice, and the Contractor issues a receipt/tax invoice for each payment." +
+        (vat ? "The fee is {{price}} baht plus VAT of {{vat}} baht, {{total}} baht in total." : "The fee is {{total}} baht.") +
+        ` The Client pays each instalment below within 7 days of receiving the invoice, and the Contractor issues a ${vat ? "receipt/tax invoice" : "receipt"} for each payment.` +
         (wht ? " Where the Client withholds tax, it gives the Contractor the withholding tax certificate." : ""),
     },
     {

@@ -5,7 +5,8 @@ import { SerialNumber } from "@/components/banknote";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { DOC_TYPES, type DocStatus, type DocType, isOverdue, todayBangkok } from "@/lib/domain/documents";
+import { getProfile } from "@/lib/data/documents";
+import { DOC_TYPES, docTypesFor, type DocStatus, type DocType, isOverdue, todayBangkok } from "@/lib/domain/documents";
 import { docTypeLabel, formatDate } from "@/lib/i18n/format";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
@@ -16,7 +17,7 @@ import { DocumentsTabs } from "./documents-tabs";
 const STATUSES: DocStatus[] = ["draft", "issued", "paid", "void"];
 
 export default async function Documents({ searchParams }: PageProps<"/documents">) {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const sp = await searchParams;
   const type = DOC_TYPES.includes(sp.type as DocType) ? (sp.type as DocType) : undefined;
   const status = STATUSES.includes(sp.status as DocStatus) ? (sp.status as DocStatus) : undefined;
@@ -30,6 +31,7 @@ export default async function Documents({ searchParams }: PageProps<"/documents"
   if (type) q = q.eq("doc_type", type);
   if (status) q = q.eq("status", status);
   const { data: docs } = await q;
+  const profile = await getProfile(supabase, user.id);
   const today = todayBangkok();
   const [m, locale] = await Promise.all([getMessages(), getLocale()]);
   const t = m.docs.list;
@@ -54,7 +56,7 @@ export default async function Documents({ searchParams }: PageProps<"/documents"
       <DocumentsTabs />
       <nav aria-label={t.filterType} className="mb-2 flex flex-wrap gap-2">
         <Link href={href(undefined, status)} className={chip(!type)} aria-current={!type ? "true" : undefined}>{t.allTypes}</Link>
-        {DOC_TYPES.map((t) => (
+        {docTypesFor(profile?.vat_registered ?? true).map((t) => (
           <Link key={t} href={href(t, status)} className={chip(type === t)} aria-current={type === t ? "true" : undefined}>{docTypeLabel(t, locale)}</Link>
         ))}
       </nav>

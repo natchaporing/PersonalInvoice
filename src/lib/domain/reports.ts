@@ -27,6 +27,13 @@ export function vatSign(d: Pick<ReportDoc, "doc_type" | "status">): 1 | -1 | 0 {
 export const incomeSign = (d: Pick<ReportDoc, "doc_type" | "status">): 1 | -1 | 0 =>
   d.doc_type === "receipt" && (d.status === "issued" || d.status === "paid") ? 1 : vatSign(d);
 
+/** Income of a business without VAT: every receipt, plus paid invoices that have no issued receipt (so none counts twice). */
+export function plainIncome(docs: (ReportDoc & { source_document_id: string | null })[], filter: (d: ReportDoc) => boolean): number {
+  const live = docs.filter((d) => d.status === "issued" || d.status === "paid");
+  const receipted = new Set(live.map((d) => d.source_document_id));
+  return live.filter(filter).reduce((s, d) => s + (d.doc_type === "invoice" ? (d.status === "paid" && !receipted.has(d.id) ? d.taxable : 0) : incomeSign(d) * d.taxable), 0);
+}
+
 export const monthOf = (iso: string) => iso.slice(0, 7); // YYYY-MM
 
 export interface VatSummary {

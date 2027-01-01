@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { incomeSign, pp30Deadlines, receivables, type ReportDoc, salesTaxReport, toCsv, vatSign, vatSummary } from "./reports";
+import { incomeSign, plainIncome, pp30Deadlines, receivables, type ReportDoc, salesTaxReport, toCsv, vatSign, vatSummary } from "./reports";
 
 const doc = (p: Partial<ReportDoc>): ReportDoc => ({
   id: p.id ?? Math.random().toString(36),
@@ -78,5 +78,18 @@ describe("plain receipts", () => {
     expect(incomeSign({ ...receipt, status: "void" })).toBe(0);
     expect(incomeSign({ doc_type: "credit_note", status: "issued" })).toBe(-1);
     expect(incomeSign({ doc_type: "invoice", status: "issued" })).toBe(0);
+  });
+});
+
+describe("plainIncome", () => {
+  const d = (id: string, p: Partial<ReportDoc> & { source_document_id?: string } = {}) => ({ ...doc({ id, doc_type: "invoice", status: "paid", taxable: 100, ...p }), source_document_id: p.source_document_id ?? null });
+  it("counts a paid invoice and its receipt once, and skips what is unpaid, void or quoted", () => {
+    const docs = [
+      d("paid"),
+      d("receipted"), d("rc", { doc_type: "receipt", status: "issued", source_document_id: "receipted" }),
+      d("voided"), d("x", { doc_type: "receipt", status: "void", source_document_id: "voided" }),
+      d("owed", { status: "issued" }), d("q", { doc_type: "quotation", status: "issued" }),
+    ];
+    expect(plainIncome(docs, () => true)).toBe(300);
   });
 });

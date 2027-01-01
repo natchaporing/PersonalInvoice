@@ -30,6 +30,11 @@ export const isTaxDocument = (t: DocType) => t === "tax_invoice" || t === "recei
 export const isReceipt = (t: DocType) => t === "receipt" || t === "receipt_tax_invoice";
 /** A plain receipt never carries VAT: a VAT sale needs a tax invoice (Revenue Code s.86). */
 export const carriesVat = (t: DocType) => t !== "receipt";
+/** Only a VAT-registered business may issue tax documents (Revenue Code s.86/13) or charge VAT. */
+export const docTypesFor = (vatRegistered: boolean) => (vatRegistered ? DOC_TYPES : DOC_TYPES.filter((t) => !isTaxDocument(t)));
+/** The plain document a business that is not VAT-registered uses in place of a tax document. */
+export const plainType = (t: DocType): DocType => (t === "receipt_tax_invoice" ? "receipt" : isTaxDocument(t) ? "invoice" : t);
+export const NOT_VAT_REGISTERED = "You are not VAT-registered, so this document cannot be a tax invoice or charge VAT. Edit it and save it again.";
 /** Credit/debit notes must reference an original document and give a reason. */
 export const isAdjustment = (t: DocType) => t === "credit_note" || t === "debit_note";
 

@@ -5,9 +5,11 @@ import { GuillocheBackground, GuillocheBand, Microprint, Rosette, SerialNumber }
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getProfile } from "@/lib/data/documents";
 import { isOverdue, todayBangkok } from "@/lib/domain/documents";
-import { incomeSign, monthOf, pp30Deadlines, receivables, vatSummary } from "@/lib/domain/reports";
+import { incomeSign, monthOf, plainIncome, pp30Deadlines, receivables, vatSummary } from "@/lib/domain/reports";
 import { VAT_REGISTRATION_THRESHOLD } from "@/lib/domain/tax";
+import { cn } from "@/lib/utils";
 import { requireUser } from "@/lib/supabase/server";
 import { bahtText } from "@/lib/thai/baht-text";
 import { formatTHB } from "@/lib/thai/money";
@@ -31,7 +33,7 @@ function Kpi({ label, value, hint, danger }: { label: string; value: number; hin
 }
 
 export default async function Dashboard() {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const [m, locale] = await Promise.all([getMessages(), getLocale()]);
   const t = m.dashboard;
   const today = todayBangkok();
@@ -41,7 +43,7 @@ export default async function Dashboard() {
   const [{ data: docs }, { data: payments }, { data: recent }] = await Promise.all([
     supabase
       .from("documents")
-      .select("id, doc_type, status, number, issue_date, due_date, taxable, vat, total, net_receivable")
+      .select("id, doc_type, status, number, issue_date, due_date, taxable, vat, total, net_receivable, source_document_id")
       .neq("status", "draft")
       .gte("issue_date", `${Number(year) - 1}-01-01`)
       .limit(5000),
@@ -57,11 +59,16 @@ export default async function Dashboard() {
   const paidByDoc = new Map<string, number>();
   for (const p of payments ?? []) paidByDoc.set(p.document_id, (paidByDoc.get(p.document_id) ?? 0) + p.amount);
 
+  const vatRegistered = (await getProfile(supabase, user.id))?.vat_registered ?? true;
   const todos = await loadTodos(supabase, paidByDoc, today);
   const r = receivables(all, paidByDoc, today);
   const thisMonth = vatSummary(all, (d) => monthOf(d.issue_date) === month, incomeSign);
   const ytd = vatSummary(all, (d) => d.issue_date.startsWith(year), incomeSign);
-  const pct = Math.min(100, Math.round((Math.max(0, ytd.sales) / VAT_REGISTRATION_THRESHOLD) * 100));
+  const inMonth = (d: { issue_date: string }) => monthOf(d.issue_date) === month;
+  const inYear = (d: { issue_date: string }) => d.issue_date.startsWith(year);
+  const revenue = vatRegistered ? thisMonth.sales : plainIncome(all, inMonth);
+  const yearIncome = vatRegistered ? ytd.sales : plainIncome(all, inYear);
+  const pct = Math.min(100, Math.round((Math.max(0, yearIncome) / VAT_REGISTRATION_THRESHOLD) * 100));
   const deadline = pp30Deadlines(month);
 
   return (
@@ -73,7 +80,7 @@ export default async function Dashboard() {
         actions={<Button asChild><Link href="/documents/new"><Plus /> {t.newDocument}</Link></Button>}
       />
 
-      <TodoCard groups={todos} />
+      <TodoCard groups={todos} vatRegistered={vatRegistered} />
 
       <section aria-label={t.receivables} className="relative overflow-hidden rounded-lg border border-cobalt/25 bg-paper">
         <GuillocheBackground opacity={0.1} />
@@ -95,20 +102,20 @@ export default async function Dashboard() {
         <Microprint className="relative border-t border-cobalt/15 px-8 py-1" />
       </section>
 
-      <section aria-label={t.keyFigures} className="mt-6 grid gap-4 sm:grid-cols-3">
+      <section aria-label={t.keyFigures} className={cn("mt-6 grid gap-4", vatRegistered ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
         <Kpi label={t.overdue} value={r.overdue} hint={t.overdueHint(r.overdueCount)} danger />
-        <Kpi label={t.revenue} value={thisMonth.sales} hint={t.revenueHint} />
-        <Kpi label={t.outputVat} value={thisMonth.vat} hint={t.pp30Due(formatDate(deadline.efiling, locale))} />
+        <Kpi label={t.revenue} value={revenue} hint={vatRegistered ? t.revenueHint : t.revenueHintPlain} />
+        {vatRegistered && <Kpi label={t.outputVat} value={thisMonth.vat} hint={t.pp30Due(formatDate(deadline.efiling, locale))} />}
       </section>
 
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>{t.threshold}</CardTitle>
-          <CardDescription>{t.thresholdNote}</CardDescription>
+          <CardDescription>{vatRegistered ? t.thresholdNote : t.thresholdNotePlain}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex items-baseline justify-between text-[13px]">
-            <span className="num">฿{formatTHB(ytd.sales)}</span>
+            <span className="num">฿{formatTHB(yearIncome)}</span>
             <span className="num text-muted-foreground">{t.thresholdOf(pct, formatTHB(VAT_REGISTRATION_THRESHOLD))}</span>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t.thresholdAria}>

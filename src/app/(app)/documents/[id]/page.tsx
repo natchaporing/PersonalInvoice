@@ -6,7 +6,7 @@ import { A4 } from "@/components/invoice-document";
 import { InvoiceModern } from "@/components/invoice-modern";
 import { PreviewFrame } from "@/components/preview-frame";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDocumentBundle, paidAmount } from "@/lib/data/documents";
+import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
 import { carriesVat, isAdjustment, isOverdue, isPayable, isTaxDocument, todayBangkok } from "@/lib/domain/documents";
 import { installmentStage } from "@/lib/domain/installments";
 import { nextInstallment, nextStep } from "@/lib/domain/todos";
@@ -68,6 +68,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
   const sourceDoc = parent.data?.find((d) => d.id === doc.source_document_id);
   const receipt = receipts.data?.[0];
   const [m, locale] = await Promise.all([getMessages(), getLocale()]);
+  const vatRegistered = (await getProfile(supabase, user.id))?.vat_registered ?? true;
   const step = nextStep({ type: doc.doc_type, status: doc.status, hasPdf: !!pdfUrl, hasReceipt: !!receipt, installments: installmentRows });
   const toBill = nextInstallment(installmentRows);
   const activityEntries = await documentActivity(supabase, id, locale);
@@ -91,7 +92,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
             status={doc.status}
             type={doc.doc_type}
             pdfUrl={pdfUrl}
-            canAdjust={isTaxDocument(doc.doc_type) && !isAdjustment(doc.doc_type)}
+            canAdjust={vatRegistered && isTaxDocument(doc.doc_type) && !isAdjustment(doc.doc_type)}
             hasPayments={payments.length > 0}
             receipt={doc.doc_type === "invoice" && (doc.status === "issued" || doc.status === "paid") ? receipt ?? null : undefined}
             plainReceipt={doc.vat === 0}
@@ -103,7 +104,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                 <dt className="text-muted-foreground">{t.issueDate}</dt><dd>{doc.issue_date}</dd>
                 {doc.due_date && (<><dt className="text-muted-foreground">{t.dueDate}</dt><dd>{doc.due_date}</dd></>)}
-                {carriesVat(doc.doc_type) && (
+                {(vatRegistered || doc.vat > 0) && carriesVat(doc.doc_type) && (
                   <>
                     <dt className="text-muted-foreground">{t.beforeVat}</dt><dd className="num">฿{formatTHB(doc.taxable)}</dd>
                     <dt className="text-muted-foreground">{t.vat(doc.vat_bps / 100)}</dt><dd className="num">฿{formatTHB(doc.vat)}</dd>

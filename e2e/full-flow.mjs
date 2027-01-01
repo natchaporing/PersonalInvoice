@@ -783,6 +783,46 @@ try {
   if (await page.getByText(rc ?? "RC").count()) fail("a plain receipt does not belong in the sales tax report");
   log("plain receipt issued without VAT", rc);
 
+  // 18e. Not VAT-registered: no tax documents, no VAT, no VAT report; an old tax draft cannot be issued until saved again
+  await page.goto(`${BASE}/documents/new?type=receipt_tax_invoice`);
+  await page.getByLabel("Customer", { exact: true }).selectOption({ label: "ลูกค้าบุคคล ไม่มีเลขภาษี" });
+  await page.getByLabel("Add a saved item").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Save as draft" }).click();
+  await page.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
+  const taxDraft = page.url();
+  const setVat = async (label) => {
+    await page.goto(`${BASE}/settings`);
+    await page.getByLabel("VAT registration").selectOption({ label });
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await page.getByText("Business profile saved.").waitFor();
+  };
+  await setVat("Not VAT-registered");
+  await page.goto(taxDraft);
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: /Issue & sign/ }).click();
+  await page.getByText(/You are not VAT-registered/).waitFor();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.waitForURL(/\/edit$/);
+  const types = await page.getByLabel("Document type").locator("option").allTextContents();
+  if (types.join() !== "Quotation,Invoice,Receipt" || (await page.getByLabel("Document type").inputValue()) !== "receipt") fail(`document types without VAT: ${types}`);
+  if (await page.getByLabel("VAT", { exact: true }).count()) fail("VAT should not be offered without registration");
+  await shot("18e-no-vat-editor");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await page.waitForURL(taxDraft);
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: /Issue & sign/ }).click();
+  await page.getByText("Issued and signed.").waitFor({ timeout: 60_000 });
+  await page.reload();
+  if (!/^RC\d{4}-0002$/.test((await page.locator("h1").textContent())?.trim() ?? "")) fail("the tax draft should become a plain receipt");
+  await page.goto(`${BASE}/`);
+  await page.getByText(/you must register for VAT within 30 days/).waitFor();
+  if (await page.getByText("Output VAT").count()) fail("no output VAT without registration");
+  if (await page.getByRole("link", { name: "Reports" }).count()) fail("the VAT report should leave the menu");
+  await shot("18e-no-vat-home");
+  await setVat("VAT-registered");
+  await page.getByRole("link", { name: "Reports" }).waitFor();
+  log("not VAT-registered: no tax documents, VAT or VAT report; switching back restores them");
+
   // 19. Row-level security: a second user cannot see the first user's document or PDF
   const other = await browser.newContext();
   await other.addCookies([{ name: "lang", value: "en", url: BASE }]);

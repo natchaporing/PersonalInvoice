@@ -150,7 +150,7 @@ function ScopeTable({ c, th, both }: { c: ContractView; th: boolean; both: boole
         `${l.qty} ${l.unit}`,
         formatTHB(l.amount),
       ])}
-      foot={[th ? "รวมก่อนภาษีมูลค่าเพิ่ม" : "Total before VAT", "", formatTHB(c.facts.taxable)]}
+      foot={[c.facts.vat > 0 ? (th ? "รวมก่อนภาษีมูลค่าเพิ่ม" : "Total before VAT") : th ? "รวม" : "Total", "", formatTHB(c.facts.taxable)]}
     />
   );
 }
@@ -161,7 +161,7 @@ function ScheduleTable({ c, th, both }: { c: ContractView; th: boolean; both: bo
   return (
     <>
       <Table
-        head={[th ? "งวด" : "Instalment", th ? "สัดส่วน" : "Share", th ? "จำนวนเงินรวม VAT (บาท)" : "Amount incl. VAT (THB)"]}
+        head={[th ? "งวด" : "Instalment", th ? "สัดส่วน" : "Share", c.facts.vat > 0 ? (th ? "จำนวนเงินรวม VAT (บาท)" : "Amount incl. VAT (THB)") : th ? "จำนวนเงิน (บาท)" : "Amount (THB)"]}
         rows={rows.map((r, i) => [`${i + 1}. ${both ? r.label : th ? r.label.split("·")[0].trim() : (r.label.split("·")[1] ?? r.label).trim()}`, `${r.pctBps / 100}%`, formatTHB(r.amount + vatOf(r.amount))])}
         foot={[th ? "รวมทั้งสิ้น" : "Total", "", formatTHB(c.facts.total)]}
       />

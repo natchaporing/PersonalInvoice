@@ -1,6 +1,6 @@
 import "server-only";
 import { getProfile } from "@/lib/data/documents";
-import { type DocType, DOC_TYPES, isAdjustment, isReceipt, sellerSnapshot, todayBangkok } from "@/lib/domain/documents";
+import { type DocType, DOC_TYPES, isAdjustment, plainType, isReceipt, sellerSnapshot, todayBangkok } from "@/lib/domain/documents";
 import type { Lang } from "@/lib/document-view";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { requireUser } from "@/lib/supabase/server";
@@ -52,6 +52,11 @@ export function valueFromDocument(doc: Tables<"documents">, lines: Tables<"docum
   };
 }
 
+/** The same document for a business that is not VAT-registered: never a tax document, no VAT. */
+export const withoutVat = (v: EditorValue): EditorValue => ({
+  ...v, type: plainType(v.type), pricesIncludeVat: false, refDocumentId: "", reason: "", lines: v.lines.map((l) => ({ ...l, vatBps: 0 })),
+});
+
 /** Everything the editor needs besides the value itself. */
 export async function editorContext(supabase: Supa, ownerId: string) {
   const [customers, items, profile, refs, signatories] = await Promise.all([
@@ -70,6 +75,7 @@ export async function editorContext(supabase: Supa, ownerId: string) {
     customers: customers.data ?? [],
     items: items.data ?? [],
     seller: profile ? sellerSnapshot(profile) : null,
+    vatRegistered: profile?.vat_registered ?? true,
     vatBps: profile?.default_vat_bps ?? 700,
     refs: refs.data ?? [],
     signatories: signatories.data ?? [],

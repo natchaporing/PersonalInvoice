@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/app-ui";
 import { getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { DocumentEditor } from "../editor";
-import { editorContext, initialValue } from "../editor-data";
+import { editorContext, initialValue, withoutVat } from "../editor-data";
 
 export default async function NewDocument({ searchParams }: PageProps<"/documents/new">) {
   const { supabase, user } = await requireUser();
@@ -11,7 +11,7 @@ export default async function NewDocument({ searchParams }: PageProps<"/document
   return (
     <>
       <PageHeader title={(await getMessages()).docs.editor.newTitle} subtitle={(await getMessages()).docs.editor.newSubtitle} />
-      <DocumentEditor initial={initial} {...ctx} />
+      <DocumentEditor initial={ctx.vatRegistered ? initial : withoutVat(initial)} {...ctx} />
     </>
   );
 }

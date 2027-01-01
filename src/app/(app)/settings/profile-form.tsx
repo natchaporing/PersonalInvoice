@@ -51,6 +51,12 @@ export function ProfileForm({
           <Field label={t.branch} htmlFor="branch_code" error={e.branch_code} hint={t.branchHint}>
             <Input id="branch_code" name="branch_code" inputMode="numeric" className="num" defaultValue={v("branch_code") || "00000"} />
           </Field>
+          <Field label={t.vatStatus} htmlFor="vat_registered" hint={t.vatStatusHint} className="sm:col-span-2">
+            <NativeSelect id="vat_registered" name="vat_registered" key={String(profile?.vat_registered)} defaultValue={state.values?.vat_registered ?? (profile?.vat_registered === false ? "0" : "1")}>
+              <option value="0">{t.vatNo}</option>
+              <option value="1">{t.vatYes}</option>
+            </NativeSelect>
+          </Field>
           <Field label={t.addressTh} htmlFor="address_th" error={e.address_th} className="sm:col-span-2">
             <Textarea id="address_th" name="address_th" rows={2} defaultValue={v("address_th")} required />
           </Field>

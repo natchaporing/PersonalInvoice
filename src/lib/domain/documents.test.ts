@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOC_TYPES, DocumentInput, showsBankDetails, totalsFor } from "./documents";
+import { docTypesFor, plainType, DOC_TYPES, DocumentInput, showsBankDetails, totalsFor } from "./documents";
 
 describe("showsBankDetails", () => {
   it("prints bank details on quotations and payable documents only", () => {
@@ -21,5 +21,13 @@ describe("plain receipt", () => {
   });
   it("leaves the VAT of other documents alone", () => {
     expect(DocumentInput.parse({ ...input, type: "invoice" }).lines[0].vatBps).toBe(700);
+  });
+});
+
+describe("without VAT registration", () => {
+  it("offers no tax documents and maps them to their plain equivalents", () => {
+    expect(docTypesFor(false)).toEqual(["quotation", "invoice", "receipt"]);
+    expect(docTypesFor(true)).toEqual(DOC_TYPES);
+    expect((["tax_invoice", "receipt_tax_invoice", "quotation"] as const).map(plainType)).toEqual(["invoice", "receipt", "quotation"]);
   });
 });

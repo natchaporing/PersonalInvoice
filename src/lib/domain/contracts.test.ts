@@ -34,6 +34,13 @@ describe("contracts", () => {
     for (const x of c) expect(x.title_th && x.title_en && x.body_th && x.body_en).toBeTruthy();
   });
 
+  it("without VAT the agreement promises a plain receipt and does not mention VAT", () => {
+    const pay = defaultClauses({ ...facts, vat: 0, total: facts.taxable }).find((x) => x.kind === "payment")!;
+    expect(pay.body_th).toContain("ใบเสร็จรับเงินเมื่อได้รับชำระ");
+    expect(pay.body_th + pay.body_en).not.toMatch(/ใบกำกับภาษี|ภาษีมูลค่าเพิ่ม|VAT|tax invoice/);
+    expect(defaultClauses(facts).find((x) => x.kind === "payment")!.body_th).toContain("ใบกำกับภาษี");
+  });
+
   it("canonical text ignores key order but not content", () => {
     const base = { number: "CT1", lang: "th", contract_date: "2026-10-17", place: null, start_date: null, end_date: null, clauses: [{ a: 1, b: 2 }], facts: {}, seller_snapshot: {}, client_snapshot: {}, owner_signer: null };
     expect(contractCanonical(base)).toBe(contractCanonical({ ...base, clauses: [{ b: 2, a: 1 }] }));

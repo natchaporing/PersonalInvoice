@@ -11,7 +11,7 @@ import { useMessages } from "@/lib/i18n/client";
 import type { Tables } from "@/lib/supabase/database.types";
 import { deleteItem, saveItem } from "./actions";
 
-export function ItemForm({ item }: { item?: Tables<"items"> }) {
+export function ItemForm({ item, vatRegistered }: { item?: Tables<"items">; vatRegistered: boolean }) {
   const [state, action] = useActionState<FormState, FormData>(saveItem, {});
   const [delState, setDelState] = useState<FormState>({});
   const [deleting, startDelete] = useTransition();
@@ -28,12 +28,16 @@ export function ItemForm({ item }: { item?: Tables<"items"> }) {
           <Field label={t.code} htmlFor="code" error={e.code} hint={t.codeHint}>
             <Input id="code" name="code" defaultValue={dv("code", item?.code ?? "")} />
           </Field>
+          {vatRegistered ? (
           <Field label={t.vatRate} htmlFor="default_vat_bps" error={e.default_vat_bps}>
             <NativeSelect id="default_vat_bps" name="default_vat_bps" defaultValue={dv("default_vat_bps", String(item?.default_vat_bps ?? 700))}>
               <option value="700">7%</option>
               <option value="0">{t.vatExempt}</option>
             </NativeSelect>
           </Field>
+          ) : (
+            <input type="hidden" name="default_vat_bps" value="0" />
+          )}
           <Field label={t.nameTh} htmlFor="name_th" error={e.name_th}>
             <Input id="name_th" name="name_th" defaultValue={dv("name_th", item?.name_th ?? "")} required />
           </Field>

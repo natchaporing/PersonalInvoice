@@ -17,13 +17,14 @@ const NAV: { href: string; key: keyof Messages["nav"]; icon: typeof FileText; al
   { href: "/settings", key: "settings", icon: Settings, also: ["/items"] },
 ];
 
-export function Sidebar() {
+/** `reports` is the VAT report, of no use to a business that is not VAT-registered. */
+export function Sidebar({ reports }: { reports: boolean }) {
   const path = usePathname();
   const m = useMessages();
   return (
-    <nav aria-label={m.nav.menu} className="grid grid-cols-6 px-1 py-1.5 md:sticky md:top-4 md:flex md:flex-col md:gap-0.5 md:px-4 md:py-6">
+    <nav aria-label={m.nav.menu} className={cn("grid px-1 py-1.5 md:sticky md:top-4 md:flex md:flex-col md:gap-0.5 md:px-4 md:py-6", reports ? "grid-cols-6" : "grid-cols-5")}>
       <div className="eyebrow mb-2 hidden px-2 md:block">{m.nav.menu}</div>
-      {NAV.map(({ href, key, icon: Icon, also = [] }) => {
+      {NAV.filter((n) => reports || n.key !== "reports").map(({ href, key, icon: Icon, also = [] }) => {
         const active = href === "/" ? path === "/" : [href, ...also].some((p) => path.startsWith(p));
         return (
           <Link

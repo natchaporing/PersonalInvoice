@@ -4,7 +4,7 @@
 const en = {
   profile: {
     business: "Business",
-    businessNote: "Printed as the seller on tax invoices (Revenue Code s.86/4).",
+    businessNote: "Printed as the seller on your documents.",
     nameTh: "Name (Thai)",
     nameEn: "Name (English)",
     businessNameTh: "Business name (Thai)",
@@ -12,6 +12,10 @@ const en = {
     taxIdHint: "13 digits",
     branch: "Branch",
     branchHint: "00000 = head office (สำนักงานใหญ่)",
+    vatStatus: "VAT registration",
+    vatNo: "Not VAT-registered",
+    vatYes: "VAT-registered",
+    vatStatusHint: "Not registered: no VAT is charged and tax invoices are not available.",
     addressTh: "Address (Thai)",
     addressEn: "Address (English)",
     phone: "Phone",
@@ -104,7 +108,7 @@ export type ProfileMessages = typeof en;
 const th: ProfileMessages = {
   profile: {
     business: "ผู้ประกอบการ",
-    businessNote: "แสดงเป็นผู้ขายบนใบกำกับภาษี (ประมวลรัษฎากร ม.86/4)",
+    businessNote: "แสดงเป็นผู้ขายบนเอกสารทุกฉบับ",
     nameTh: "ชื่อ (ภาษาไทย)",
     nameEn: "ชื่อ (ภาษาอังกฤษ)",
     businessNameTh: "ชื่อกิจการ (ภาษาไทย)",
@@ -112,6 +116,10 @@ const th: ProfileMessages = {
     taxIdHint: "13 หลัก",
     branch: "สาขา",
     branchHint: "00000 = สำนักงานใหญ่",
+    vatStatus: "การจดทะเบียน VAT",
+    vatNo: "ยังไม่ได้จดทะเบียน VAT",
+    vatYes: "จดทะเบียน VAT แล้ว",
+    vatStatusHint: "ถ้ายังไม่ได้จด เอกสารจะไม่คิด VAT และไม่มีใบกำกับภาษีให้เลือก",
     addressTh: "ที่อยู่ (ภาษาไทย)",
     addressEn: "ที่อยู่ (ภาษาอังกฤษ)",
     phone: "โทรศัพท์",

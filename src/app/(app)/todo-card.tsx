@@ -9,7 +9,7 @@ import { formatTHB } from "@/lib/thai/money";
 const SHOWN = 3;
 
 /** What is waiting on the owner, each line leading straight to where it gets done. */
-export async function TodoCard({ groups }: { groups: TodoGroup[] }) {
+export async function TodoCard({ groups, vatRegistered }: { groups: TodoGroup[]; vatRegistered: boolean }) {
   const [m, locale] = await Promise.all([getMessages(), getLocale()]);
   const t = m.dashboard.todo;
   const row = (i: TodoItem) => (
@@ -18,7 +18,7 @@ export async function TodoCard({ groups }: { groups: TodoGroup[] }) {
         <span className="min-w-0">
           <span className="block truncate">{i.name}</span>
           <span className="block truncate text-[12px] text-muted-foreground">
-            {[i.docType && docTypeLabel(i.docType, locale), i.number, i.installment && t.installment(i.installment)].filter(Boolean).join(" · ")}
+            {[i.docType && docTypeLabel(i.docType, locale), i.number, i.installment && t.installment(i.installment, vatRegistered)].filter(Boolean).join(" · ")}
             {i.overdue && <span className="font-medium text-destructive"> · {m.dashboard.overdue}</span>}
           </span>
         </span>

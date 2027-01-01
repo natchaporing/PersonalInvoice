@@ -8,6 +8,7 @@ import { z } from "zod";
 import { todayBangkok, totalsFor } from "@/lib/domain/documents";
 import { formObject, type FormState, invalid, money, optText, reqText, submitted } from "@/lib/domain/forms";
 import { commissionFigures, installmentLines, pctLabel, planProblems, splitAmount } from "@/lib/domain/installments";
+import { getProfile } from "@/lib/data/documents";
 import { requireUser } from "@/lib/supabase/server";
 import { computeTotals, lineAmount } from "@/lib/thai/money";
 
@@ -156,12 +157,16 @@ async function createInstallmentInvoiceImpl(installmentId: string): Promise<Form
 
 /** Draft receipt for an issued invoice (a receipt/tax invoice, or a plain receipt when it carries no VAT): same lines and totals, dated today (the VAT tax point for services). */
 async function createReceiptFromInvoiceImpl(invoiceId: string): Promise<FormState> {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const { data: inv } = await supabase.from("documents").select("*").eq("id", invoiceId).eq("doc_type", "invoice").maybeSingle();
   if (!inv || (inv.status !== "issued" && inv.status !== "paid")) return { error: "Only an issued invoice can get a receipt/tax invoice." };
 
   const { data: existing } = await supabase.from("documents").select("id").eq("source_document_id", invoiceId).neq("status", "void").limit(1);
   if (existing?.length) redirect(`/documents/${existing[0].id}`);
+
+  const profile = await getProfile(supabase, user.id);
+  if (inv.vat > 0 && profile && !profile.vat_registered)
+    return { error: "This invoice charges VAT, but you are not VAT-registered. Void it and issue one without VAT." };
 
   const { data: lines } = await supabase.from("document_lines").select("*").eq("document_id", invoiceId).order("position");
   const { data: doc, error } = await supabase

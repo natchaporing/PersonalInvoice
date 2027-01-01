@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PromptPayQrBlock } from "@/components/promptpay-qr-block";
 import { Qr } from "@/components/qr";
 import type { DocumentView, Lang, Party, Signatory } from "@/lib/document-view";
-import { carriesVat, DOC_TYPE_LABEL, isPayable, showsBankDetails } from "@/lib/domain/documents";
+import { DOC_TYPE_LABEL, isPayable, isTaxDocument, showsBankDetails } from "@/lib/domain/documents";
 import { bahtText } from "@/lib/thai/baht-text";
 import { formatBankAccount } from "@/lib/thai/bank";
 import { computeTotals, formatTHB, lineNet } from "@/lib/thai/money";
@@ -242,7 +242,7 @@ export function InvoiceModern({ doc, variant = "clean", verifyBaseUrl }: { doc: 
             <dl className="space-y-1.5 tabular-nums">
               <Row k={pair("รวมเป็นเงิน", "Subtotal", sub)} v={formatTHB(t.subtotal + t.lineDiscount)} />
               {totalDiscount > 0 && <Row k={pair("ส่วนลด", "Discount", sub)} v={`−${formatTHB(totalDiscount)}`} />}
-              {carriesVat(doc.type) && <Row k={pair("ก่อนภาษี", "Before VAT", sub)} v={formatTHB(t.taxable)} />}
+              {(t.vat > 0 || isTaxDocument(doc.type)) && <Row k={pair("ก่อนภาษี", "Before VAT", sub)} v={formatTHB(t.taxable)} />}
               {t.vatGroups.filter((g) => g.bps > 0).map((g) => (
                 <Row key={g.bps} k={`${pair("ภาษีมูลค่าเพิ่ม", "VAT", sub)} ${g.bps / 100}%`} v={formatTHB(g.vat)} />
               ))}
