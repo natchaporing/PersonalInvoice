@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PromptPayQrBlock } from "@/components/promptpay-qr-block";
 import { Qr } from "@/components/qr";
 import type { DocumentView, Lang, Party, Signatory } from "@/lib/document-view";
-import { DOC_TYPE_LABEL, isPayable, showsBankDetails } from "@/lib/domain/documents";
+import { carriesVat, DOC_TYPE_LABEL, isPayable, showsBankDetails } from "@/lib/domain/documents";
 import { bahtText } from "@/lib/thai/baht-text";
 import { formatBankAccount } from "@/lib/thai/bank";
 import { computeTotals, formatTHB, lineNet } from "@/lib/thai/money";
@@ -69,6 +69,7 @@ function Sign({ heading, who, date, lang }: { heading: string; who?: Signatory; 
 
 export function InvoiceModern({ doc, variant = "clean", verifyBaseUrl }: { doc: DocumentView; variant?: ModernVariant; verifyBaseUrl?: string }) {
   const { lang } = doc;
+  const showUnit = doc.showUnit && doc.lines.some((l) => l.unit); // no empty column
   const t = computeTotals({ lines: doc.lines, discount: doc.discount, vatRegistered: true, vatBps: doc.vatBps, pricesIncludeVat: doc.pricesIncludeVat, whtBps: doc.whtBps });
   const label = DOC_TYPE_LABEL[doc.type];
   const date = (iso: string) => (lang === "en" ? formatDateEN(iso) : formatDateTH(iso));
@@ -172,7 +173,7 @@ export function InvoiceModern({ doc, variant = "clean", verifyBaseUrl }: { doc: 
                 ...(doc.showProductCode ? [{ k: pair("รหัส", "Code", sub), w: "w-20" }] : []),
                 { k: pair("รายการ", "Description", lang), w: "" },
                 { k: pair("จำนวน", "Qty", sub), w: "w-14 text-right" },
-                ...(doc.showUnit ? [{ k: pair("หน่วย", "Unit", sub), w: "w-14 pl-2" }] : []),
+                ...(showUnit ? [{ k: pair("หน่วย", "Unit", sub), w: "w-14 pl-2" }] : []),
                 { k: pair("ราคา/หน่วย", "Price", sub), w: "w-24 text-right" },
                 ...(hasDiscount ? [{ k: pair("ส่วนลด", "Disc.", sub), w: "w-20 text-right" }] : []),
                 ...(mixedVat ? [{ k: "VAT", w: "w-11 text-right" }] : []),
@@ -192,7 +193,7 @@ export function InvoiceModern({ doc, variant = "clean", verifyBaseUrl }: { doc: 
                   {lang === "bilingual" && l.descriptionEn && <div className="text-[10px]" style={{ color: MUTED }}>{l.descriptionEn}</div>}
                 </td>
                 <td className="py-2.5 text-right tabular-nums">{l.qtyMilli / 1000}</td>
-                {doc.showUnit && <td className="py-2.5 pl-2" style={{ color: MUTED }}>{l.unit}</td>}
+                {showUnit && <td className="py-2.5 pl-2" style={{ color: MUTED }}>{l.unit}</td>}
                 <td className="py-2.5 text-right tabular-nums">{formatTHB(l.unitPrice)}</td>
                 {hasDiscount && <td className="py-2.5 text-right tabular-nums" style={{ color: MUTED }}>{l.discount ? `−${formatTHB(l.discount)}` : "—"}</td>}
                 {mixedVat && <td className="py-2.5 text-right tabular-nums" style={{ color: MUTED }}>{l.vatBps / 100}%</td>}
@@ -241,7 +242,7 @@ export function InvoiceModern({ doc, variant = "clean", verifyBaseUrl }: { doc: 
             <dl className="space-y-1.5 tabular-nums">
               <Row k={pair("รวมเป็นเงิน", "Subtotal", sub)} v={formatTHB(t.subtotal + t.lineDiscount)} />
               {totalDiscount > 0 && <Row k={pair("ส่วนลด", "Discount", sub)} v={`−${formatTHB(totalDiscount)}`} />}
-              <Row k={pair("ก่อนภาษี", "Before VAT", sub)} v={formatTHB(t.taxable)} />
+              {carriesVat(doc.type) && <Row k={pair("ก่อนภาษี", "Before VAT", sub)} v={formatTHB(t.taxable)} />}
               {t.vatGroups.filter((g) => g.bps > 0).map((g) => (
                 <Row key={g.bps} k={`${pair("ภาษีมูลค่าเพิ่ม", "VAT", sub)} ${g.bps / 100}%`} v={formatTHB(g.vat)} />
               ))}
@@ -272,8 +273,8 @@ export function InvoiceModern({ doc, variant = "clean", verifyBaseUrl }: { doc: 
 
         {/* Signatures */}
         <section className="flex gap-10 pb-6">
-          <Sign heading={doc.type === "quotation" ? pair("ผู้ตอบรับ", "Accepted by", sub) : pair("ผู้รับสินค้า/บริการ", "Received by", sub)} lang={lang} />
-          <Sign heading={pair("ผู้ออกเอกสาร", "Issued by", sub)} who={doc.signer} date={doc.signer ? date(doc.issueDate) : undefined} lang={lang} />
+          <Sign heading={doc.type === "quotation" ? pair("ผู้ตอบรับ", "Accepted by", sub) : doc.type === "receipt" ? pair("ผู้ชำระเงิน", "Paid by", sub) : pair("ผู้รับสินค้า/บริการ", "Received by", sub)} lang={lang} />
+          <Sign heading={doc.type === "receipt" ? pair("ผู้รับเงิน", "Received by", sub) : pair("ผู้ออกเอกสาร", "Issued by", sub)} who={doc.signer} date={doc.signer ? date(doc.issueDate) : undefined} lang={lang} />
           {doc.approver && <Sign heading={pair("ผู้อนุมัติ", "Approved by", sub)} who={doc.approver} date={date(doc.issueDate)} lang={lang} />}
         </section>
       </div>

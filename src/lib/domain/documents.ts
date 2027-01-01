@@ -7,11 +7,12 @@ import { computeTotals, lineAmount, lineNet, type Totals } from "@/lib/thai/mone
 export type DocType = Tables<"documents">["doc_type"];
 export type DocStatus = Tables<"documents">["status"];
 
-export const DOC_TYPES: DocType[] = ["quotation", "invoice", "tax_invoice", "receipt_tax_invoice", "credit_note", "debit_note"];
+export const DOC_TYPES: DocType[] = ["quotation", "invoice", "receipt", "tax_invoice", "receipt_tax_invoice", "credit_note", "debit_note"];
 
 export const DOC_TYPE_LABEL: Record<DocType, { en: string; th: string }> = {
   quotation: { en: "Quotation", th: "ใบเสนอราคา" },
   invoice: { en: "Invoice", th: "ใบแจ้งหนี้" },
+  receipt: { en: "Receipt", th: "ใบเสร็จรับเงิน" },
   tax_invoice: { en: "Tax invoice", th: "ใบกำกับภาษี" },
   receipt_tax_invoice: { en: "Receipt / tax invoice", th: "ใบเสร็จรับเงิน/ใบกำกับภาษี" },
   credit_note: { en: "Credit note", th: "ใบลดหนี้" },
@@ -25,6 +26,10 @@ export const isPayable = (t: DocType) => PAYABLE.includes(t);
 export const showsBankDetails = (t: DocType) => isPayable(t) || t === "quotation";
 /** Documents that are tax documents under Revenue Code s.86 (count towards output VAT). */
 export const isTaxDocument = (t: DocType) => t === "tax_invoice" || t === "receipt_tax_invoice" || t === "credit_note" || t === "debit_note";
+/** Given once the money is in, so there is no due date: a plain receipt, or a receipt that is also a tax invoice. */
+export const isReceipt = (t: DocType) => t === "receipt" || t === "receipt_tax_invoice";
+/** A plain receipt never carries VAT: a VAT sale needs a tax invoice (Revenue Code s.86). */
+export const carriesVat = (t: DocType) => t !== "receipt";
 /** Credit/debit notes must reference an original document and give a reason. */
 export const isAdjustment = (t: DocType) => t === "credit_note" || t === "debit_note";
 
@@ -224,7 +229,8 @@ export const DocumentInput = z
       if (!d.refDocumentId) ctx.addIssue({ code: "custom", path: ["refDocumentId"], message: "Choose the original document" });
       if (!d.reason) ctx.addIssue({ code: "custom", path: ["reason"], message: "Give the reason for the adjustment" });
     }
-  });
+  })
+  .transform((d) => (carriesVat(d.type) ? d : { ...d, pricesIncludeVat: false, lines: d.lines.map((l) => ({ ...l, vatBps: 0 })) }));
 export type DocumentInput = z.infer<typeof DocumentInput>;
 
 /** Server-side totals: the only totals ever stored. */

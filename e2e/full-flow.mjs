@@ -280,8 +280,12 @@ try {
   await page.waitForURL(/\/items$/);
   log("item added");
 
-  // 7. Tax invoice draft: saved item + a manual line, 3% WHT
+  // 7. Tax invoice draft: saved item + a manual line, 3% WHT. The form starts short; the rest is under More options
   await page.goto(`${BASE}/documents/new`);
+  if ((await page.getByLabel("Document type").inputValue()) !== "quotation") fail("a new document should start as a quotation");
+  await page.getByLabel("Document type").selectOption("tax_invoice");
+  for (const l of ["Issue date", "Due date", "Customer withholds", "Issued by (signer)", "Description (English)", "Unit", "Discount (THB)"])
+    if (await page.getByLabel(l, { exact: true }).count()) fail(`${l} should be folded away at first`);
   await page.getByLabel("Customer", { exact: true }).selectOption({ label: "บริษัท สยามดิจิทัล จำกัด" });
   await page.getByLabel("Add a saved item").selectOption({ index: 1 });
   await page.getByRole("button", { name: "Add line" }).click();
@@ -289,6 +293,8 @@ try {
   const qtys = page.getByLabel("Qty");
   await qtys.nth(1).fill("20");
   await page.getByLabel("Unit price (THB)").nth(1).fill("500");
+  await page.getByRole("button", { name: /^More options/ }).click();
+  if (!(await page.getByLabel("Due date").inputValue())) fail("switching from quotation to tax invoice should keep a due date");
   await page.getByLabel("Customer withholds").selectOption("300");
   await shot("03-editor");
   // Full-screen preview: opens over the page, keeps updating live, closes with Esc
@@ -424,6 +430,7 @@ try {
   for (let i = (await page.getByRole("button", { name: /Remove line/ }).count()) - 1; i >= 1; i--) {
     await page.getByRole("button", { name: `Remove line ${i + 1}` }).click();
   }
+  await page.getByRole("button", { name: /^More options/ }).click();
   await page.getByLabel("Customer withholds").selectOption("0");
   await page.getByRole("button", { name: "Save as draft" }).click();
   await page.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
@@ -460,6 +467,8 @@ try {
   // 18b. Quotation with the new features: valid-until shown, reply-by hidden, product code, line discount, mixed VAT, signer + approver, QR
   await page.goto(`${BASE}/documents/new?type=quotation`);
   await page.getByLabel("Customer", { exact: true }).selectOption({ label: "บริษัท สยามดิจิทัล จำกัด" });
+  await page.getByRole("button", { name: "More fields per line" }).click();
+  await page.getByRole("button", { name: /^More options/ }).click();
   await page.getByLabel("Show product code").check();
   await page.getByLabel("Show unit").uncheck();
   if ((await page.getByLabel("Unit", { exact: true }).count()) !== 0) fail("unit inputs should be hidden when Show unit is off");
@@ -468,7 +477,8 @@ try {
   await page.getByLabel("Description (Thai) · 2").fill("โดเมนเนม");
   await page.getByLabel("Unit price (THB)").nth(1).fill("1000");
   await page.getByLabel("Discount (THB)").nth(0).fill("4000"); // 40,000 − 4,000 = 36,000 at 7%
-  await page.getByLabel("VAT").nth(1).selectOption("0");        // 1,000 at 0%
+  await page.locator('select[id^="v-"]').nth(1).selectOption("0"); // 1,000 at 0%
+  if ((await page.getByLabel("VAT", { exact: true }).last().inputValue()) !== "") fail("mixed VAT should show as set per line");
   await page.getByLabel("Issued by (signer)").selectOption({ label: "ณัฐชา ผู้ออกเอกสาร" });
   await page.getByLabel("Approved by (approver)").selectOption({ label: "สมชาย ผู้อนุมัติ" });
   // Valid until is pre-filled (+30 days); Reply by is left empty
@@ -727,6 +737,30 @@ try {
   if (!/^RTX\d{4}-0002$/.test(loose ?? "")) fail(`unexpected number ${loose}`);
   page.off("dialog", onDialog);
   log("missing buyer tax ID: warning, cancel keeps the draft, confirm issues", loose);
+
+  // 18c. Plain receipt: no VAT anywhere, its own number series, outside the VAT report; the signer carries over
+  await page.goto(`${BASE}/documents/new?type=receipt`);
+  await page.getByLabel("Customer", { exact: true }).selectOption({ label: "ลูกค้าบุคคล ไม่มีเลขภาษี" });
+  await page.getByLabel("Add a saved item").selectOption({ index: 1 });
+  await page.getByText("A plain receipt has no VAT.").waitFor();
+  if (await page.getByLabel("VAT", { exact: true }).count()) fail("a plain receipt should not offer VAT");
+  await shot("18-receipt-editor");
+  await page.getByRole("button", { name: "Save as draft" }).click();
+  await page.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: /Issue & sign/ }).click();
+  await page.getByText("Issued and signed.").waitFor({ timeout: 60_000 });
+  await page.reload();
+  const rc = (await page.locator("h1").textContent())?.trim();
+  if (!/^RC\d{4}-0001$/.test(rc ?? "")) fail(`unexpected receipt number ${rc}`);
+  const rcRow = psqlRaw(`select vat, total from documents where number = '${rc}' and owner_id = (select id from auth.users where email = '${email}')`);
+  if (rcRow.stdout.trim() !== "0|4000000") fail(`plain receipt totals: ${rcRow.stdout}${rcRow.stderr}`);
+  const rcPrint = await (await ctx.request.get(`${BASE}/print/documents/${page.url().split("/").pop()}`)).text();
+  if (!rcPrint.includes("ใบเสร็จรับเงิน") || /ใบกำกับภาษี|ภาษีมูลค่าเพิ่ม|ก่อนภาษี/.test(rcPrint)) fail("a plain receipt must not look like a tax invoice");
+  await shot("18-receipt");
+  await page.goto(`${BASE}/tax`);
+  if (await page.getByText(rc ?? "RC").count()) fail("a plain receipt does not belong in the sales tax report");
+  log("plain receipt issued without VAT", rc);
 
   // 19. Row-level security: a second user cannot see the first user's document or PDF
   const other = await browser.newContext();

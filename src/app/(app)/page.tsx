@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { isOverdue, todayBangkok } from "@/lib/domain/documents";
-import { monthOf, pp30Deadlines, receivables, vatSummary } from "@/lib/domain/reports";
+import { incomeSign, monthOf, pp30Deadlines, receivables, vatSummary } from "@/lib/domain/reports";
 import { VAT_REGISTRATION_THRESHOLD } from "@/lib/domain/tax";
 import { requireUser } from "@/lib/supabase/server";
 import { bahtText } from "@/lib/thai/baht-text";
@@ -56,8 +56,8 @@ export default async function Dashboard() {
   for (const p of payments ?? []) paidByDoc.set(p.document_id, (paidByDoc.get(p.document_id) ?? 0) + p.amount);
 
   const r = receivables(all, paidByDoc, today);
-  const thisMonth = vatSummary(all, (d) => monthOf(d.issue_date) === month);
-  const ytd = vatSummary(all, (d) => d.issue_date.startsWith(year));
+  const thisMonth = vatSummary(all, (d) => monthOf(d.issue_date) === month, incomeSign);
+  const ytd = vatSummary(all, (d) => d.issue_date.startsWith(year), incomeSign);
   const pct = Math.min(100, Math.round((Math.max(0, ytd.sales) / VAT_REGISTRATION_THRESHOLD) * 100));
   const deadline = pp30Deadlines(month);
 

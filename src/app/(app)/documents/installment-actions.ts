@@ -154,7 +154,7 @@ async function createInstallmentInvoiceImpl(installmentId: string): Promise<Form
   redirect(`/documents/${doc.id}`);
 }
 
-/** Draft receipt/tax invoice for an issued invoice: same lines and totals, dated today (the VAT tax point for services). */
+/** Draft receipt for an issued invoice (a receipt/tax invoice, or a plain receipt when it carries no VAT): same lines and totals, dated today (the VAT tax point for services). */
 async function createReceiptFromInvoiceImpl(invoiceId: string): Promise<FormState> {
   const { supabase } = await requireUser();
   const { data: inv } = await supabase.from("documents").select("*").eq("id", invoiceId).eq("doc_type", "invoice").maybeSingle();
@@ -167,7 +167,7 @@ async function createReceiptFromInvoiceImpl(invoiceId: string): Promise<FormStat
   const { data: doc, error } = await supabase
     .from("documents")
     .insert({
-      doc_type: "receipt_tax_invoice",
+      doc_type: inv.vat > 0 ? "receipt_tax_invoice" : "receipt",
       customer_id: inv.customer_id,
       issue_date: todayBangkok(),
       due_date: null,

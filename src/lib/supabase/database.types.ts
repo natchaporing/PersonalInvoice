@@ -1010,6 +1010,7 @@ export type Database = {
       document_type:
         | "quotation"
         | "invoice"
+        | "receipt"
         | "tax_invoice"
         | "receipt_tax_invoice"
         | "credit_note"

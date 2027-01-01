@@ -19,6 +19,7 @@ export function DocumentActions({
   canAdjust,
   hasPayments,
   receipt,
+  plainReceipt,
 }: {
   id: string;
   status: DocStatus;
@@ -26,7 +27,9 @@ export function DocumentActions({
   pdfUrl: string | null;
   canAdjust: boolean;
   hasPayments: boolean;
-  /** Invoices: the receipt/tax invoice issued for it (null = none yet, undefined = not applicable). */
+  /** The invoice has no VAT, so its receipt is a plain one. */
+  plainReceipt?: boolean;
+  /** Invoices: the receipt issued for it (null = none yet, undefined = not applicable). */
   receipt?: { id: string; number: string | null } | null;
 }) {
   const [state, setState] = useState<FormState>({});
@@ -80,7 +83,7 @@ export function DocumentActions({
             {receipt === null && (
               <Button variant="brand" disabled={pending}
                 onClick={() => run(() => createReceiptFromInvoice(id), status === "paid" ? undefined : t.confirmReceipt)}>
-                <FileCheck2 /> {t.receipt}
+                <FileCheck2 /> {plainReceipt ? t.plainReceipt : t.receipt}
               </Button>
             )}
             {canAdjust && status !== "void" && (

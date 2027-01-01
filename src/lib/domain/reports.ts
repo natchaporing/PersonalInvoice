@@ -23,6 +23,10 @@ export function vatSign(d: Pick<ReportDoc, "doc_type" | "status">): 1 | -1 | 0 {
   return 0;
 }
 
+/** Like vatSign, but for income: plain receipts count too. */
+export const incomeSign = (d: Pick<ReportDoc, "doc_type" | "status">): 1 | -1 | 0 =>
+  d.doc_type === "receipt" && (d.status === "issued" || d.status === "paid") ? 1 : vatSign(d);
+
 export const monthOf = (iso: string) => iso.slice(0, 7); // YYYY-MM
 
 export interface VatSummary {
@@ -31,10 +35,10 @@ export interface VatSummary {
   documents: number;
 }
 
-export function vatSummary(docs: ReportDoc[], filter: (d: ReportDoc) => boolean): VatSummary {
+export function vatSummary(docs: ReportDoc[], filter: (d: ReportDoc) => boolean, sign: typeof vatSign = vatSign): VatSummary {
   let sales = 0, vat = 0, documents = 0;
   for (const d of docs) {
-    const s = vatSign(d);
+    const s = sign(d);
     if (!s || !filter(d)) continue;
     sales += s * d.taxable;
     vat += s * d.vat;

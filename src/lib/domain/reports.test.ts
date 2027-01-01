@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pp30Deadlines, receivables, type ReportDoc, salesTaxReport, toCsv, vatSummary } from "./reports";
+import { incomeSign, pp30Deadlines, receivables, type ReportDoc, salesTaxReport, toCsv, vatSign, vatSummary } from "./reports";
 
 const doc = (p: Partial<ReportDoc>): ReportDoc => ({
   id: p.id ?? Math.random().toString(36),
@@ -67,5 +67,16 @@ describe("toCsv / pp30Deadlines", () => {
   it("rolls over the year for December", () => {
     expect(pp30Deadlines("2026-09")).toEqual({ paper: "2026-10-15", efiling: "2026-10-23" });
     expect(pp30Deadlines("2026-12")).toEqual({ paper: "2027-01-15", efiling: "2027-01-23" });
+  });
+});
+
+describe("plain receipts", () => {
+  const receipt = { doc_type: "receipt", status: "issued" } as const;
+  it("count as income but never as VAT", () => {
+    expect(vatSign(receipt)).toBe(0);
+    expect(incomeSign(receipt)).toBe(1);
+    expect(incomeSign({ ...receipt, status: "void" })).toBe(0);
+    expect(incomeSign({ doc_type: "credit_note", status: "issued" })).toBe(-1);
+    expect(incomeSign({ doc_type: "invoice", status: "issued" })).toBe(0);
   });
 });

@@ -402,7 +402,7 @@ const createDraftDocument = tool({
   name: "create_draft_document",
   title: "Create draft document",
   description:
-    "Create a DRAFT quotation, invoice, tax invoice, receipt/tax invoice, or credit/debit note. Drafts have no number and are not legal documents: " +
+    "Create a DRAFT quotation, invoice, plain receipt (never has VAT), tax invoice, receipt/tax invoice, or credit/debit note. Drafts have no number and are not legal documents: " +
     "the owner reviews and issues them in Tra (the returned url). Amounts are in baht. Find the customer_id with search_customers " +
     "(or create_customer). Credit/debit notes need ref_document_id (an issued document) and reason. Totals are calculated by Tra.",
   input: z.object({

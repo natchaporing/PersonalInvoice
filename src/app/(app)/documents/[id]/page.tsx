@@ -7,7 +7,7 @@ import { InvoiceModern } from "@/components/invoice-modern";
 import { PreviewFrame } from "@/components/preview-frame";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDocumentBundle, paidAmount } from "@/lib/data/documents";
-import { isAdjustment, isOverdue, isPayable, isTaxDocument, todayBangkok } from "@/lib/domain/documents";
+import { carriesVat, isAdjustment, isOverdue, isPayable, isTaxDocument, todayBangkok } from "@/lib/domain/documents";
 import { installmentStage } from "@/lib/domain/installments";
 import { docTypeLabel } from "@/lib/i18n/format";
 import { getLocale, getMessages } from "@/lib/i18n/server";
@@ -51,7 +51,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
     isQuotation ? supabase.from("installments").select("*").eq("quotation_id", id).order("position") : Promise.resolve({ data: null }),
     isQuotation ? supabase.from("documents").select("id, doc_type, status, number, total, installment_id").eq("quotation_id", id) : Promise.resolve({ data: null }),
     isQuotation ? supabase.from("commissions").select("*").eq("quotation_id", id).order("created_at") : Promise.resolve({ data: null }),
-    doc.doc_type === "invoice" ? supabase.from("documents").select("id, number, status").eq("source_document_id", id).neq("status", "void") : Promise.resolve({ data: null }),
+    doc.doc_type === "invoice" ? supabase.from("documents").select("id, number, status, doc_type").eq("source_document_id", id).neq("status", "void") : Promise.resolve({ data: null }),
     doc.quotation_id || doc.source_document_id
       ? supabase.from("documents").select("id, number, doc_type").in("id", [doc.quotation_id, doc.source_document_id].filter((x): x is string => !!x))
       : Promise.resolve({ data: null }),
@@ -89,6 +89,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
             canAdjust={isTaxDocument(doc.doc_type) && !isAdjustment(doc.doc_type)}
             hasPayments={payments.length > 0}
             receipt={doc.doc_type === "invoice" && (doc.status === "issued" || doc.status === "paid") ? receipt ?? null : undefined}
+            plainReceipt={doc.vat === 0}
           />
 
           <Card>
@@ -97,8 +98,12 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                 <dt className="text-muted-foreground">{t.issueDate}</dt><dd>{doc.issue_date}</dd>
                 {doc.due_date && (<><dt className="text-muted-foreground">{t.dueDate}</dt><dd>{doc.due_date}</dd></>)}
-                <dt className="text-muted-foreground">{t.beforeVat}</dt><dd className="num">฿{formatTHB(doc.taxable)}</dd>
-                <dt className="text-muted-foreground">{t.vat(doc.vat_bps / 100)}</dt><dd className="num">฿{formatTHB(doc.vat)}</dd>
+                {carriesVat(doc.doc_type) && (
+                  <>
+                    <dt className="text-muted-foreground">{t.beforeVat}</dt><dd className="num">฿{formatTHB(doc.taxable)}</dd>
+                    <dt className="text-muted-foreground">{t.vat(doc.vat_bps / 100)}</dt><dd className="num">฿{formatTHB(doc.vat)}</dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">{t.total}</dt><dd className="num font-semibold">฿{formatTHB(doc.total)}</dd>
                 {doc.wht > 0 && (<><dt className="text-muted-foreground">{t.withholding(doc.wht_bps / 100)}</dt><dd className="num">−฿{formatTHB(doc.wht)}</dd></>)}
                 {isPayable(doc.doc_type) && (<><dt className="text-muted-foreground">{t.netReceivable}</dt><dd className="num font-semibold text-cobalt">฿{formatTHB(doc.net_receivable)}</dd></>)}
@@ -108,7 +113,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
                   <><dt className="text-muted-foreground">{t.quotation}</dt><dd><Link href={`/documents/${quotationDoc.id}`} className="text-cobalt underline">{quotationDoc.number}</Link>{instInfo.data && t.installmentOf(instInfo.data.position, instInfo.data.label)}</dd></>
                 )}
                 {sourceDoc && (<><dt className="text-muted-foreground">{t.settles}</dt><dd><Link href={`/documents/${sourceDoc.id}`} className="text-cobalt underline">{sourceDoc.number}</Link></dd></>)}
-                {receipt && (<><dt className="text-muted-foreground">{t.receipt}</dt><dd><Link href={`/documents/${receipt.id}`} className="text-cobalt underline">{receipt.number ?? m.common.draft}</Link></dd></>)}
+                {receipt && (<><dt className="text-muted-foreground">{docTypeLabel(receipt.doc_type, locale)}</dt><dd><Link href={`/documents/${receipt.id}`} className="text-cobalt underline">{receipt.number ?? m.common.draft}</Link></dd></>)}
                 {doc.pdf_sha256 && (<><dt className="text-muted-foreground">PDF SHA-256</dt><dd className="num break-all text-[12px]">{doc.pdf_sha256}</dd></>)}
                 {doc.verify_code && (<><dt className="text-muted-foreground">{t.verification}</dt><dd><Link href={`/verify/${doc.verify_code}`} className="text-cobalt underline">/verify/{doc.verify_code}</Link></dd></>)}
               </dl>

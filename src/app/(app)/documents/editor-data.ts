@@ -1,6 +1,6 @@
 import "server-only";
 import { getProfile } from "@/lib/data/documents";
-import { type DocType, DOC_TYPES, isAdjustment, sellerSnapshot, todayBangkok } from "@/lib/domain/documents";
+import { type DocType, DOC_TYPES, isAdjustment, isReceipt, sellerSnapshot, todayBangkok } from "@/lib/domain/documents";
 import type { Lang } from "@/lib/document-view";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { requireUser } from "@/lib/supabase/server";
@@ -81,19 +81,22 @@ export async function initialValue(supabase: Supa, sp: Record<string, string | s
   const today = todayBangkok();
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const requested = str("type");
-  const type: DocType = DOC_TYPES.includes(requested as DocType) ? (requested as DocType) : "tax_invoice";
+  const type: DocType = DOC_TYPES.includes(requested as DocType) ? (requested as DocType) : "quotation";
+  // Language and signers carry over from the last document, so they rarely need setting.
+  const { data: last } = await supabase.from("documents").select("lang, signer_id, approver_id").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const blank: EditorValue = {
     type,
     customerId: str("customer") ?? "",
     issueDate: today,
-    dueDate: isAdjustment(type) || type === "receipt_tax_invoice" || type === "quotation" ? "" : addDays(today, 30),
-    validUntil: type === "quotation" ? addDays(today, 30) : "",
+    // Both are set whatever the type, so switching type keeps a sensible date; the editor saves only the one that applies.
+    dueDate: isAdjustment(type) ? "" : addDays(today, 30),
+    validUntil: addDays(today, 30),
     replyBy: "",
     showProductCode: false,
     showUnit: true,
-    signerId: "",
-    approverId: "",
-    lang: "bilingual",
+    signerId: last?.signer_id ?? "",
+    approverId: last?.approver_id ?? "",
+    lang: (last?.lang as Lang | undefined) ?? "bilingual",
     pricesIncludeVat: false,
     whtBps: 0,
     discount: "0",
@@ -117,8 +120,8 @@ export async function initialValue(supabase: Supa, sp: Record<string, string | s
   return {
     ...fromSrc,
     issueDate: today,
-    dueDate: fromSrc.dueDate ? addDays(today, 30) : "",
-    validUntil: fromSrc.validUntil ? addDays(today, 30) : "",
+    dueDate: fromSrc.dueDate || src.doc_type === "quotation" || isReceipt(src.doc_type) ? addDays(today, 30) : "",
+    validUntil: fromSrc.validUntil || src.doc_type !== "quotation" ? addDays(today, 30) : "",
     replyBy: "",
     refDocumentId: "",
     reason: "",

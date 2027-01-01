@@ -64,11 +64,11 @@ export interface LinkedDoc {
   installment_id: string | null;
 }
 
-/** Where an installment stands: the live invoice and receipt/tax invoice linked to it, ignoring void ones. */
+/** Where an installment stands: the live invoice and receipt (plain or tax invoice) linked to it, ignoring void ones. */
 export function installmentStage(installmentId: string, docs: LinkedDoc[]) {
   const mine = docs.filter((d) => d.installment_id === installmentId && d.status !== "void");
   const invoice = mine.find((d) => d.doc_type === "invoice");
-  const receipt = mine.find((d) => d.doc_type === "receipt_tax_invoice");
+  const receipt = mine.find((d) => d.doc_type === "receipt_tax_invoice" || d.doc_type === "receipt");
   const stage: InstallmentStage = receipt && receipt.status !== "draft" ? "receipted" : invoice?.status === "paid" ? "paid" : invoice ? "invoiced" : "planned";
   return { invoice, receipt, stage };
 }
