@@ -2,7 +2,19 @@
 
 const en = {
   title: "Home",
-  subtitle: "Where the money stands this month.",
+  subtitle: "What to do next, and where the money stands this month.",
+  todo: {
+    title: "To do",
+    empty: "Nothing waiting. You are all caught up.",
+    unpaid: (n: number) => `Awaiting payment: ${n}`,
+    receipts: (n: number) => `Paid, needs a receipt: ${n}`,
+    drafts: (n: number) => `Drafts to issue: ${n}`,
+    installments: (n: number) => `Installments to bill: ${n}`,
+    commissions: (n: number) => `Commissions to pay: ${n}`,
+    overdue: (n: number) => `${n} overdue`,
+    installment: (n: number) => `installment ${n}, before VAT`,
+    more: (n: number) => `${n} more`,
+  },
   newDocument: "New document",
   receivables: "Outstanding receivables",
   nothingOutstanding: "Nothing outstanding.",
@@ -33,7 +45,19 @@ export type DashboardMessages = typeof en;
 
 const th: DashboardMessages = {
   title: "หน้าหลัก",
-  subtitle: "สถานะการเงินของเดือนนี้",
+  subtitle: "สิ่งที่ต้องทำต่อ และสถานะการเงินของเดือนนี้",
+  todo: {
+    title: "สิ่งที่ต้องทำ",
+    empty: "ไม่มีงานค้าง เรียบร้อยทั้งหมดแล้ว",
+    unpaid: (n) => `รอรับเงิน ${n} ใบ`,
+    receipts: (n) => `รับเงินแล้ว รอออกใบเสร็จ ${n} ใบ`,
+    drafts: (n) => `ร่างรอออก ${n} ใบ`,
+    installments: (n) => `งวดที่เรียกเก็บได้แล้ว ${n} งวด`,
+    commissions: (n) => `ค่านายหน้าค้างจ่าย ${n} รายการ`,
+    overdue: (n) => `เกินกำหนด ${n} ใบ`,
+    installment: (n) => `งวดที่ ${n} ก่อน VAT`,
+    more: (n) => `อีก ${n} รายการ`,
+  },
   newDocument: "สร้างเอกสาร",
   receivables: "ยอดค้างรับ",
   nothingOutstanding: "ไม่มียอดค้างรับ",

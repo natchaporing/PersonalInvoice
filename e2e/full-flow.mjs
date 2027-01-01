@@ -35,6 +35,8 @@ async function confirmationLinks(to, count = 1) {
 const confirmationLink = async (to, count = 1) => (await confirmationLinks(to, count))[0];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-proxy-server"] });
+/** Opens the actions folded under More on a document page. */
+const openMore = () => page.getByRole("button", { name: "More", exact: true }).click();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
 // The flow below reads English labels; the Thai UI is checked explicitly where the language is switched.
 await ctx.addCookies([{ name: "lang", value: "en", url: BASE }]);
@@ -314,6 +316,8 @@ try {
   log("draft saved", docId);
 
   // 7b. Draft for the client to check: print view and an unsigned, unnumbered PDF with the DRAFT watermark
+  if (await page.getByRole("link", { name: "Print draft" }).count()) fail("other actions should be folded under More");
+  await openMore();
   if ((await page.getByRole("link", { name: "Print draft" }).getAttribute("href")) !== `/print/documents/${docId}`) fail("Print draft link missing");
   const draftRes = await page.request.get(`${BASE}/documents/${docId}/draft-pdf`);
   const draftPdf = await draftRes.body();
@@ -400,8 +404,14 @@ try {
   await anon.close();
   log("verification page works (match, tamper, unknown)");
 
-  // 13. Record partial then full payment → paid
-  await page.goto(docUrl);
+  // 13. Record partial then full payment → paid. Home lists it as money to collect; its main button leads to the form
+  await page.goto(`${BASE}/`);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail("home should fit a small laptop screen");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("region", { name: "Awaiting payment: 1" }).getByRole("link", { name: new RegExp(number ?? "TX") }).click();
+  await page.waitForURL(docUrl);
+  if ((await page.getByRole("link", { name: "Record payment" }).getAttribute("href")) !== "#payment") fail("an unpaid invoice's main button should be Record payment");
   await page.getByLabel("Amount (THB)", { exact: true }).fill("20,000");
   await page.getByLabel("Reference").fill("KBANK-001");
   await page.getByRole("button", { name: "Record payment" }).click();
@@ -422,6 +432,7 @@ try {
   log("withholding certificate saved");
 
   // 15. Credit note against the tax invoice
+  await openMore();
   await page.getByRole("link", { name: "Credit note" }).click();
   await page.waitForURL(/type=credit_note/);
   await page.getByLabel("Reason").fill("ส่วนลดหลังการขาย / Post-sale discount");
@@ -456,12 +467,14 @@ try {
   // 17. Dashboard reflects paid invoice (nothing outstanding) and month revenue
   await page.goto(`${BASE}/`);
   await page.getByText("Nothing outstanding.").waitFor();
+  await page.getByText("Nothing waiting.").waitFor();
   await page.getByText("฿45,000.00").first().waitFor();
   await shot("09-dashboard");
   log("dashboard figures correct");
 
   // 18. Draft void rules: voiding is blocked for documents with payments (button hidden)
   await page.goto(docUrl);
+  await openMore();
   if (await page.getByRole("button", { name: "Void" }).count()) fail("void should be hidden when payments exist");
 
   // 18b. Quotation with the new features: valid-until shown, reply-by hidden, product code, line discount, mixed VAT, signer + approver, QR
@@ -522,11 +535,12 @@ try {
   // A single 100% installment is a valid plan too
   await page.getByRole("button", { name: "100%", exact: true }).click();
   if ((await page.getByRole("button", { name: /Save plan|บันทึกแผน/ }).isDisabled())) fail("a 100% plan should be savable");
+  if ((await page.getByRole("link", { name: "Bill this quotation" }).getAttribute("href")) !== "#billing") fail("an issued quotation should lead to billing");
   await page.getByRole("button", { name: "50 / 50" }).click();
   await page.getByRole("button", { name: "Save plan" }).click();
   await page.getByText("Installment plan saved.").waitFor();
   await page.getByText("Not billed").first().waitFor();
-  await page.getByRole("button", { name: "Create invoice" }).first().click();
+  await page.getByRole("button", { name: "Invoice installment 1" }).click();
   await page.waitForURL((u) => /\/documents\/[0-9a-f-]{36}$/.test(u.pathname) && u.href !== qUrl);
   // 50% of 37,000 before VAT = 18,000 at 7% + 500 at 0%; VAT 1,260; total 19,760; WHT 3% of 18,500 = 555
   for (const t of ["18,500.00", "1,260.00", "19,760.00", "555.00"]) await page.getByText(t, { exact: false }).first().waitFor();
@@ -540,7 +554,9 @@ try {
   await page.getByLabel("Amount (THB)", { exact: true }).fill("19205");
   await page.getByRole("button", { name: "Record payment" }).click();
   await page.getByText(/document is now paid/).waitFor();
-  await page.getByRole("button", { name: "Receipt / tax invoice" }).click();
+  await page.goto(`${BASE}/`);
+  await page.getByRole("region", { name: "Paid, needs a receipt: 1" }).getByRole("link").first().click();
+  await page.getByRole("button", { name: "Create receipt" }).click();
   await page.waitForURL((u) => !u.href.endsWith(instInv ?? "x"));
   await page.getByText(`Paid against invoice ${instInv}`).first().waitFor();
   page.once("dialog", (d) => d.accept());
@@ -553,6 +569,11 @@ try {
   await page.getByText("Receipted", { exact: true }).waitFor();
   await page.getByText("Not billed", { exact: true }).waitFor();
   if ((await page.getByRole("button", { name: "Change plan" }).count()) !== 0) fail("plan should lock once installments are billed");
+  await page.getByRole("button", { name: "Invoice installment 2" }).waitFor();
+  await page.goto(`${BASE}/`);
+  await page.getByRole("region", { name: "Installments to bill: 1" }).getByText("installment 2").waitFor();
+  if (await page.getByRole("region", { name: /needs a receipt/ }).count()) fail("a receipted invoice should leave the to-do list");
+  await page.goto(qUrl);
   log("installments: 50/50 plan, invoice → paid → receipt/tax invoice", instInv, rtx);
 
   // 18d. Commission payee profile, then commission on the quotation: recorded and transferred, never printed
@@ -846,6 +867,7 @@ try {
   }
   await page.goto(qUrl);
   await page.getByText("สรุป", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "เพิ่มเติม", exact: true }).click();
   await page.getByRole("link", { name: "ทำสำเนา" }).waitFor();
   await shot("14-document-thai");
   await ctx.addCookies([{ name: "lang", value: "en", url: BASE }]);

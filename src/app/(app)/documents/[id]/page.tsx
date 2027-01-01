@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDocumentBundle, paidAmount } from "@/lib/data/documents";
 import { carriesVat, isAdjustment, isOverdue, isPayable, isTaxDocument, todayBangkok } from "@/lib/domain/documents";
 import { installmentStage } from "@/lib/domain/installments";
+import { nextInstallment, nextStep } from "@/lib/domain/todos";
 import { docTypeLabel } from "@/lib/i18n/format";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
@@ -67,6 +68,8 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
   const sourceDoc = parent.data?.find((d) => d.id === doc.source_document_id);
   const receipt = receipts.data?.[0];
   const [m, locale] = await Promise.all([getMessages(), getLocale()]);
+  const step = nextStep({ type: doc.doc_type, status: doc.status, hasPdf: !!pdfUrl, hasReceipt: !!receipt, installments: installmentRows });
+  const toBill = nextInstallment(installmentRows);
   const activityEntries = await documentActivity(supabase, id, locale);
   const t = m.docs.detail;
 
@@ -83,6 +86,8 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
         <div className="space-y-5">
           <DocumentActions
             id={id}
+            step={step}
+            toBill={toBill && { id: toBill.id, position: toBill.position }}
             status={doc.status}
             type={doc.doc_type}
             pdfUrl={pdfUrl}
@@ -132,7 +137,9 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
           </Card>
 
           {isQuotation && doc.status !== "draft" && doc.status !== "void" && (
-            <InstallmentsPanel quotationId={id} taxable={doc.taxable} rows={installmentRows} locked={planLocked} />
+            <div id="billing" className="scroll-mt-6">
+              <InstallmentsPanel quotationId={id} taxable={doc.taxable} rows={installmentRows} locked={planLocked} />
+            </div>
           )}
           {isQuotation && doc.status !== "void" && (
             <CommissionPanel quotationId={id} taxable={doc.taxable} rows={commissions.data ?? []} today={today} payees={payees.data ?? []} defaultOpen={commission === "open"} />
@@ -144,7 +151,9 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
             <DeliveryPanel id={id} deliveredVia={doc.delivered_via} deliveredAt={doc.delivered_at} />
           )}
           {isPayable(doc.doc_type) && doc.status !== "draft" && doc.status !== "void" && (
-            <PaymentsPanel documentId={id} payments={paymentRows} netReceivable={doc.net_receivable} paid={paid} today={today} open={doc.status === "issued"} />
+            <div id="payment" className="scroll-mt-6">
+              <PaymentsPanel documentId={id} payments={paymentRows} netReceivable={doc.net_receivable} paid={paid} today={today} open={doc.status === "issued"} />
+            </div>
           )}
           {doc.wht > 0 && doc.doc_type !== "quotation" && doc.status !== "draft" && doc.status !== "void" && (
             <WhtPanel documentId={id} certificates={certRows} expectedWht={doc.wht} taxable={doc.taxable} today={today} />

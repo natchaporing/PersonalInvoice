@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </header>
       <GuillocheBand tone="amber" height={10} opacity={1} />
 
-      <div className="flex-1 md:grid md:grid-cols-[236px_1fr]">
+      <div className="flex-1 md:grid md:grid-cols-[236px_minmax(0,1fr)]">
         <aside className="border-b bg-card md:border-r md:border-b-0">
           <Sidebar />
         </aside>

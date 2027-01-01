@@ -13,6 +13,8 @@ import { bahtText } from "@/lib/thai/baht-text";
 import { formatTHB } from "@/lib/thai/money";
 import { docTypeLabel, formatDate } from "@/lib/i18n/format";
 import { getLocale, getMessages } from "@/lib/i18n/server";
+import { TodoCard } from "./todo-card";
+import { loadTodos } from "./todos";
 import { formatDateEN, formatDateTH } from "@/lib/thai/thai-date";
 
 function Kpi({ label, value, hint, danger }: { label: string; value: number; hint: string; danger?: boolean }) {
@@ -55,6 +57,7 @@ export default async function Dashboard() {
   const paidByDoc = new Map<string, number>();
   for (const p of payments ?? []) paidByDoc.set(p.document_id, (paidByDoc.get(p.document_id) ?? 0) + p.amount);
 
+  const todos = await loadTodos(supabase, paidByDoc, today);
   const r = receivables(all, paidByDoc, today);
   const thisMonth = vatSummary(all, (d) => monthOf(d.issue_date) === month, incomeSign);
   const ytd = vatSummary(all, (d) => d.issue_date.startsWith(year), incomeSign);
@@ -69,6 +72,8 @@ export default async function Dashboard() {
         subtitle={t.subtitle}
         actions={<Button asChild><Link href="/documents/new"><Plus /> {t.newDocument}</Link></Button>}
       />
+
+      <TodoCard groups={todos} />
 
       <section aria-label={t.receivables} className="relative overflow-hidden rounded-lg border border-cobalt/25 bg-paper">
         <GuillocheBackground opacity={0.1} />

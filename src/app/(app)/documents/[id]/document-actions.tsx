@@ -1,18 +1,23 @@
 "use client";
 
-import { Copy, Download, FileCheck2, FilePen, FileMinus, FilePlus, Printer, RefreshCw, Send, Trash2, XCircle } from "lucide-react";
+import { Banknote, ChevronDown, Copy, Download, FileCheck2, FilePen, FileMinus, FilePlus, Printer, RefreshCw, Send, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { FormMessage } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import type { DocStatus, DocType } from "@/lib/domain/documents";
 import type { FormState } from "@/lib/domain/forms";
+import type { NextStep } from "@/lib/domain/todos";
 import { useMessages } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils";
 import { deleteDraft, issueDocument, regeneratePdf, voidDocument } from "../actions";
-import { createReceiptFromInvoice } from "../installment-actions";
+import { createInstallmentInvoice, createReceiptFromInvoice } from "../installment-actions";
 
+/** One main button for what comes next, the file or the editor beside it, and everything else under More. */
 export function DocumentActions({
   id,
+  step,
+  toBill,
   status,
   type,
   pdfUrl,
@@ -22,6 +27,9 @@ export function DocumentActions({
   plainReceipt,
 }: {
   id: string;
+  step: NextStep;
+  /** Quotations: the installment to invoice next. */
+  toBill?: { id: string; position: number };
   status: DocStatus;
   type: DocType;
   pdfUrl: string | null;
@@ -33,6 +41,7 @@ export function DocumentActions({
   receipt?: { id: string; number: string | null } | null;
 }) {
   const [state, setState] = useState<FormState>({});
+  const [more, setMore] = useState(false);
   const [pending, start] = useTransition();
   const t = useMessages().docs.actions;
   const run = (fn: () => Promise<FormState | void>, confirmText?: string) => {
@@ -55,53 +64,60 @@ export function DocumentActions({
       } else setState(r);
     });
   };
+  const makeReceipt = () => run(() => createReceiptFromInvoice(id), status === "paid" ? undefined : t.confirmReceipt);
 
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
-        {status === "draft" && (
-          <>
-            <Button disabled={pending} onClick={issue}>
-              <Send /> {pending ? t.working : t.issue}
-            </Button>
-            <Button asChild variant="outline"><Link href={`/documents/${id}/edit`}><FilePen /> {t.edit}</Link></Button>
-            <Button asChild variant="outline"><a href={`/print/documents/${id}`} target="_blank" rel="noreferrer"><Printer /> {t.printDraft}</a></Button>
-            <Button asChild variant="outline"><a href={`/documents/${id}/draft-pdf`} download><Download /> {t.draftPdf}</a></Button>
-            <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={pending} onClick={() => run(() => deleteDraft(id), t.confirmDeleteDraft)}>
+        {step === "issue" && <Button disabled={pending} onClick={issue}><Send /> {pending ? t.working : t.issue}</Button>}
+        {step === "makePdf" && <Button disabled={pending} onClick={() => run(() => regeneratePdf(id))}><RefreshCw /> {pending ? t.signing : t.generatePdf}</Button>}
+        {step === "payment" && <Button asChild><a href="#payment"><Banknote /> {t.recordPayment}</a></Button>}
+        {step === "receipt" && <Button disabled={pending} onClick={makeReceipt}><FileCheck2 /> {pending ? t.working : t.createReceipt}</Button>}
+        {step === "installment" && toBill && (
+          <Button disabled={pending} onClick={() => run(() => createInstallmentInvoice(toBill.id))}><FilePlus /> {pending ? t.working : t.billInstallment(toBill.position)}</Button>
+        )}
+        {step === "planBilling" && <Button asChild><a href="#billing"><FilePlus /> {t.planBilling}</a></Button>}
+        {status === "draft" ? (
+          <Button asChild variant="outline"><Link href={`/documents/${id}/edit`}><FilePen /> {t.edit}</Link></Button>
+        ) : (
+          pdfUrl && <Button asChild variant={step === "pdf" ? "default" : "outline"}><a href={pdfUrl}><Download /> {t.signedPdf}</a></Button>
+        )}
+        <Button variant="ghost" aria-expanded={more} aria-controls="more-actions" onClick={() => setMore(!more)}>
+          {more ? t.less : t.more} <ChevronDown className={cn("transition-transform", more && "rotate-180")} />
+        </Button>
+      </div>
+      {more && (
+        <div id="more-actions" className="flex flex-wrap gap-2 rounded-md border bg-card p-2">
+          {status === "draft" ? (
+            <>
+              <Button asChild size="sm" variant="ghost"><a href={`/print/documents/${id}`} target="_blank" rel="noreferrer"><Printer /> {t.printDraft}</a></Button>
+              <Button asChild size="sm" variant="ghost"><a href={`/documents/${id}/draft-pdf`} download><Download /> {t.draftPdf}</a></Button>
+            </>
+          ) : (
+            <Button asChild size="sm" variant="ghost"><a href={`/print/documents/${id}`} target="_blank" rel="noreferrer"><Printer /> {t.print}</a></Button>
+          )}
+          {receipt === null && step !== "receipt" && (
+            <Button size="sm" variant="ghost" disabled={pending} onClick={makeReceipt}><FileCheck2 /> {plainReceipt ? t.plainReceipt : t.receipt}</Button>
+          )}
+          {canAdjust && (status === "issued" || status === "paid") && (
+            <>
+              <Button asChild size="sm" variant="ghost"><Link href={`/documents/new?type=credit_note&ref=${id}`}><FileMinus /> {t.creditNote}</Link></Button>
+              <Button asChild size="sm" variant="ghost"><Link href={`/documents/new?type=debit_note&ref=${id}`}><FilePlus /> {t.debitNote}</Link></Button>
+            </>
+          )}
+          <Button asChild size="sm" variant="ghost"><Link href={`/documents/new?copy=${id}&type=${type}`}><Copy /> {t.duplicate}</Link></Button>
+          {status === "draft" && (
+            <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={pending} onClick={() => run(() => deleteDraft(id), t.confirmDeleteDraft)}>
               <Trash2 /> {t.deleteDraft}
             </Button>
-          </>
-        )}
-        {status !== "draft" && (
-          <>
-            {pdfUrl ? (
-              <Button asChild><a href={pdfUrl}><Download /> {t.signedPdf}</a></Button>
-            ) : (
-              <Button disabled={pending} onClick={() => run(() => regeneratePdf(id))}><RefreshCw /> {pending ? t.signing : t.generatePdf}</Button>
-            )}
-            <Button asChild variant="outline"><a href={`/print/documents/${id}`} target="_blank" rel="noreferrer"><Printer /> {t.print}</a></Button>
-            {receipt === null && (
-              <Button variant="brand" disabled={pending}
-                onClick={() => run(() => createReceiptFromInvoice(id), status === "paid" ? undefined : t.confirmReceipt)}>
-                <FileCheck2 /> {plainReceipt ? t.plainReceipt : t.receipt}
-              </Button>
-            )}
-            {canAdjust && status !== "void" && (
-              <>
-                <Button asChild variant="outline"><Link href={`/documents/new?type=credit_note&ref=${id}`}><FileMinus /> {t.creditNote}</Link></Button>
-                <Button asChild variant="outline"><Link href={`/documents/new?type=debit_note&ref=${id}`}><FilePlus /> {t.debitNote}</Link></Button>
-              </>
-            )}
-            {status === "issued" && !hasPayments && (
-              <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={pending}
-                onClick={() => run(() => voidDocument(id), t.confirmVoid)}>
-                <XCircle /> {t.void}
-              </Button>
-            )}
-          </>
-        )}
-        <Button asChild variant="ghost"><Link href={`/documents/new?copy=${id}&type=${type}`}><Copy /> {t.duplicate}</Link></Button>
-      </div>
+          )}
+          {status === "issued" && !hasPayments && (
+            <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={pending} onClick={() => run(() => voidDocument(id), t.confirmVoid)}>
+              <XCircle /> {t.void}
+            </Button>
+          )}
+        </div>
+      )}
       {status === "draft" && <p className="text-[13px] text-muted-foreground">{t.draftNote}</p>}
       <FormMessage state={state} />
     </div>
