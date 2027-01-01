@@ -5,6 +5,7 @@ import { unpaidCommissions } from "@/app/(app)/payees/unpaid";
 import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
 import { documentActivity } from "@/lib/data/activity";
 import { writeDraft } from "@/lib/data/drafts";
+import { writeReceiptDraft } from "@/lib/data/receipts";
 import { DOC_TYPE_LABEL, DOC_TYPES, type DocType, DocumentInput, isAdjustment, isPayable, todayBangkok } from "@/lib/domain/documents";
 import { pp30Deadlines, salesTaxReport, vatSummary } from "@/lib/domain/reports";
 import { lineAmount, thbToSatang } from "@/lib/thai/money";
@@ -428,6 +429,40 @@ const createDraftDocument = tool({
   },
 });
 
+const createReceiptFromInvoice = tool({
+  name: "create_receipt_from_invoice",
+  title: "Create receipt from invoice",
+  description:
+    "Create a DRAFT receipt for an issued or paid invoice: same customer, lines and totals, linked to the invoice so its income counts once. " +
+    "Use this, not create_draft_document, for a receipt against an invoice. It is a plain receipt when the invoice has no VAT, else a " +
+    "receipt/tax invoice. If the invoice already has a receipt, that one is returned and nothing is created. Give the invoice's id or number. " +
+    "The owner reviews and issues it in Tra (the returned url).",
+  input: z.object({ invoice_id: z.string().uuid().optional(), invoice_number: z.string().trim().min(1).max(60).optional() }),
+  readOnly: false,
+  async run({ supabase, ownerId, origin }, a) {
+    if (!a.invoice_id === !a.invoice_number) throw new ToolError("Give either invoice_id or invoice_number.");
+    const q = supabase.from("documents").select("id, number, status").eq("doc_type", "invoice");
+    const { data: inv } = await (a.invoice_id ? q.eq("id", a.invoice_id) : q.eq("number", a.invoice_number!)).maybeSingle();
+    if (!inv) throw new ToolError("Invoice not found.");
+    if (inv.status !== "issued" && inv.status !== "paid") throw new ToolError(`This invoice is ${inv.status}; only an issued or paid invoice can get a receipt.`);
+    const r = await writeReceiptDraft(supabase, ownerId, inv.id);
+    if ("error" in r) throw new ToolError(r.error);
+    const { data: d } = await supabase.from("documents").select("doc_type, status, number, issue_date, total, vat, net_receivable, notes, customers(name_th)").eq("id", r.id).single();
+    return {
+      created: r.created,
+      invoice: { id: inv.id, number: inv.number, status: inv.status },
+      receipt: d ? {
+        id: r.id, type: d.doc_type, status: d.status, number: d.number, issue_date: d.issue_date,
+        customer: (d.customers as { name_th?: string } | null)?.name_th ?? null,
+        total: baht(d.total), vat: baht(d.vat), net_receivable: baht(d.net_receivable), notes: d.notes,
+      } : { id: r.id },
+      warnings: inv.status === "paid" ? [] : ["The invoice is not recorded as fully paid. Issue the receipt only once the money is in."],
+      url: docUrl(origin, r.id),
+      next_step: d && d.status !== "draft" ? "The receipt is already issued." : "Open the url to review, then issue it in Tra. Issuing assigns the number and cannot be undone.",
+    };
+  },
+});
+
 const updateDraftDocument = tool({
   name: "update_draft_document",
   title: "Update draft document",
@@ -554,7 +589,7 @@ const vatReport = tool({
   },
 });
 
-export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, updateCustomer, listItems, listDocuments, getDocument, createDraftDocument, updateDraftDocument, deleteDraftDocument, listUnpaidCommissions, vatReport];
+export const TOOLS = [getBusinessProfile, searchCustomers, createCustomer, updateCustomer, listItems, listDocuments, getDocument, createDraftDocument, createReceiptFromInvoice, updateDraftDocument, deleteDraftDocument, listUnpaidCommissions, vatReport];
 
 /** tools/list entries. */
 export function toolList() {

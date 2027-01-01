@@ -8,7 +8,7 @@ import { z } from "zod";
 import { todayBangkok, totalsFor } from "@/lib/domain/documents";
 import { formObject, type FormState, invalid, money, optText, reqText, submitted } from "@/lib/domain/forms";
 import { commissionFigures, installmentLines, pctLabel, planProblems, splitAmount } from "@/lib/domain/installments";
-import { getProfile } from "@/lib/data/documents";
+import { writeReceiptDraft } from "@/lib/data/receipts";
 import { requireUser } from "@/lib/supabase/server";
 import { computeTotals, lineAmount } from "@/lib/thai/money";
 
@@ -155,68 +155,13 @@ async function createInstallmentInvoiceImpl(installmentId: string): Promise<Form
   redirect(`/documents/${doc.id}`);
 }
 
-/** Draft receipt for an issued invoice (a receipt/tax invoice, or a plain receipt when it carries no VAT): same lines and totals, dated today (the VAT tax point for services). */
+/** Draft receipt for an issued invoice, or the one it already has; then open it. */
 async function createReceiptFromInvoiceImpl(invoiceId: string): Promise<FormState> {
   const { supabase, user } = await requireUser();
-  const { data: inv } = await supabase.from("documents").select("*").eq("id", invoiceId).eq("doc_type", "invoice").maybeSingle();
-  if (!inv || (inv.status !== "issued" && inv.status !== "paid")) return { error: "Only an issued invoice can get a receipt/tax invoice." };
-
-  const { data: existing } = await supabase.from("documents").select("id").eq("source_document_id", invoiceId).neq("status", "void").limit(1);
-  if (existing?.length) redirect(`/documents/${existing[0].id}`);
-
-  const profile = await getProfile(supabase, user.id);
-  if (inv.vat > 0 && profile && !profile.vat_registered)
-    return { error: "This invoice charges VAT, but you are not VAT-registered. Void it and issue one without VAT." };
-
-  const { data: lines } = await supabase.from("document_lines").select("*").eq("document_id", invoiceId).order("position");
-  const { data: doc, error } = await supabase
-    .from("documents")
-    .insert({
-      doc_type: inv.vat > 0 ? "receipt_tax_invoice" : "receipt",
-      customer_id: inv.customer_id,
-      issue_date: todayBangkok(),
-      due_date: null,
-      lang: inv.lang,
-      prices_include_vat: inv.prices_include_vat,
-      vat_bps: inv.vat_bps,
-      wht_bps: inv.wht_bps,
-      discount: inv.discount,
-      subtotal: inv.subtotal,
-      taxable: inv.taxable,
-      vat: inv.vat,
-      total: inv.total,
-      wht: inv.wht,
-      net_receivable: inv.net_receivable,
-      notes: `ชำระตามใบแจ้งหนี้ ${inv.number} · Paid against invoice ${inv.number}`,
-      signer_id: inv.signer_id,
-      approver_id: inv.approver_id,
-      show_unit: inv.show_unit,
-      show_product_code: inv.show_product_code,
-      quotation_id: inv.quotation_id,
-      installment_id: inv.installment_id,
-      source_document_id: inv.id,
-    })
-    .select("id")
-    .single();
-  if (error) return { error: error.message };
-  const ins = await supabase.from("document_lines").insert(
-    (lines ?? []).map((l) => ({
-      document_id: doc.id,
-      position: l.position,
-      description_th: l.description_th,
-      description_en: l.description_en,
-      qty_milli: l.qty_milli,
-      unit: l.unit,
-      unit_price: l.unit_price,
-      discount: l.discount,
-      vat_bps: l.vat_bps,
-      product_code: l.product_code,
-      amount: l.amount,
-    })),
-  );
-  if (ins.error) return { error: ins.error.message };
-  refresh(invoiceId, doc.id, ...(inv.quotation_id ? [inv.quotation_id] : []));
-  redirect(`/documents/${doc.id}`);
+  const r = await writeReceiptDraft(supabase, user.id, invoiceId);
+  if ("error" in r) return { error: r.error };
+  refresh(invoiceId, r.id, ...(r.quotationId ? [r.quotationId] : []));
+  redirect(`/documents/${r.id}`);
 }
 
 /* ------------------------------------------------------------------ commission */
