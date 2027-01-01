@@ -12,7 +12,7 @@ export async function generateMetadata() {
 
 // Written for review by a Thai lawyer before Tra takes payments. The operator's details come from the server
 // (lib/operator.ts); until they are set the page says it is not in force. The Thai text governs.
-const UPDATED = { th: "4 ตุลาคม 2569", en: "4 October 2026" };
+const UPDATED = { th: "1 มกราคม 2570", en: "1 January 2027" };
 
 const H1 = ({ id, children }: { id?: string; children: ReactNode }) => <h1 id={id} className="display mt-12 scroll-mt-6 text-[32px] first:mt-6">{children}</h1>;
 const H2 = ({ children }: { children: ReactNode }) => <h2 className="mt-6 text-lg font-semibold">{children}</h2>;
@@ -89,6 +89,8 @@ export default async function TermsPage() {
             <li>ข้อมูลบัญชี (ชื่อ อีเมล เลขประจำตัวผู้เสียภาษี): เพื่อเปิดและดูแลบัญชี ตามสัญญา</li>
             <li>ข้อมูลกิจการ ที่อยู่ บัญชีธนาคาร ผู้ลงนาม และเอกสารของคุณ: เพื่อจัดทำเอกสาร ตามสัญญา และเก็บรักษาเอกสารภาษีตามที่กฎหมายกำหนด</li>
             <li>ข้อมูลการชำระค่าบริการและใบกำกับภาษีที่เราออกให้คุณ: ตามสัญญาและหน้าที่ตามประมวลรัษฎากร</li>
+            <li>การลงนามสัญญาออนไลน์ (ชื่อผู้ลงนาม ภาพลายมือชื่อ เวลา IP ประเภทเบราว์เซอร์): เก็บไว้กับสัญญาแทนคุณ เพื่อเป็นหลักฐานการลงนาม</li>
+            <li>แอปที่คุณเชื่อมต่อ (ชื่อแอป สิทธิ์ เวลาที่ใช้ล่าสุด และข้อมูลการล็อกอินที่เข้ารหัส): เพื่อให้การเชื่อมต่อทำงานตามที่คุณอนุญาต ตามสัญญา</li>
             <li>ข้อมูลการเข้าใช้งาน (เวลา IP หน้าเว็บที่เปิด ประเภทเบราว์เซอร์): เก็บไม่น้อยกว่า 90 วัน ตาม พ.ร.บ.ว่าด้วยการกระทำความผิดเกี่ยวกับคอมพิวเตอร์ และเพื่อความปลอดภัย</li>
           </List>
 
@@ -103,6 +105,9 @@ export default async function TermsPage() {
             <li>ระบบ e-Tax Invoice by Email ของ ETDA: เมื่อส่งใบกำกับภาษีทางอีเมล</li>
           </List>
           <p className="mt-2">ข้อมูลถูกจัดเก็บที่สิงคโปร์ เราส่งข้อมูลไปต่างประเทศภายใต้สัญญาประมวลผลข้อมูลของผู้ให้บริการ ซึ่งมีข้อสัญญามาตรฐานและมาตรการคุ้มครองตามประกาศคณะกรรมการคุ้มครองข้อมูลส่วนบุคคลตามมาตรา 29 เราไม่ขายข้อมูลของคุณ</p>
+
+          <H2>การเชื่อมต่อ Claude และแอปอื่น</H2>
+          <p>เป็นทางเลือก และจะไม่มีการเชื่อมต่อจนกว่าคุณจะอนุญาต เมื่อเชื่อมต่อแล้ว แอปนั้นอ่านข้อมูลกิจการ ลูกค้า สินค้า/บริการ เอกสาร ค่านายหน้า และรายงานภาษีของคุณได้ รวมถึงเพิ่มหรือแก้ไขลูกค้า และสร้าง แก้ไข หรือลบเอกสารฉบับร่าง แต่ออกเอกสารแทนคุณไม่ได้ ข้อมูลที่แอปขอจะถูกส่งไปยังผู้ให้บริการแอปที่คุณเลือก (สำหรับ Claude คือ Anthropic) ซึ่งอาจอยู่ต่างประเทศ และอยู่ภายใต้ข้อกำหนดระหว่างคุณกับผู้ให้บริการนั้น ยกเลิกการเชื่อมต่อได้ทุกเมื่อที่หน้าตั้งค่า</p>
 
           <H2>ระยะเวลาเก็บรักษา</H2>
           <List>
@@ -173,6 +178,8 @@ export default async function TermsPage() {
             <li>Account details (name, email, tax ID): to open and run your account, under our contract with you.</li>
             <li>Your business profile, address, bank details, signatories and documents: to make your documents, under our contract, and to keep tax documents as the law requires.</li>
             <li>Payment records and the tax invoices we issue to you: under our contract and the Revenue Code.</li>
+            <li>Online contract signing (the signer&apos;s name, signature image, time, IP address, browser type): kept with the contract on your behalf, as evidence of signing.</li>
+            <li>Apps you connect (app name, permissions, last use and encrypted sign-in data): to run the connection you allowed, under our contract.</li>
             <li>Access records (time, IP address, pages opened, browser type): kept for at least 90 days as the Computer Crime Act requires, and for security.</li>
           </List>
 
@@ -187,6 +194,9 @@ export default async function TermsPage() {
             <li>ETDA&apos;s e-Tax Invoice by Email service: when a tax invoice is sent by email.</li>
           </List>
           <p className="mt-2">Data is stored in Singapore. We transfer it under the providers&apos; data processing agreements, which include standard contractual clauses and safeguards under the PDPC notification for section 29. We do not sell your data.</p>
+
+          <H2>Connecting Claude and other apps</H2>
+          <p>This is optional, and nothing is connected until you allow it. A connected app can read your business profile, customers, items, documents, commissions and VAT report, add or change customers, and create, change or delete draft documents. It cannot issue documents for you. What it asks for is sent to the provider you chose (Anthropic, for Claude), which may be outside Thailand, under your own terms with that provider. You can disconnect at any time in Settings.</p>
 
           <H2>How long we keep it</H2>
           <List>

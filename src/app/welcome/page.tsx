@@ -1,4 +1,4 @@
-import { ArrowRight, BadgeCheck, FileCheck2, UserRound } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, FileCheck2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { GuillocheBackground, GuillocheBand, Rosette } from "@/components/banknote";
 import { A4 } from "@/components/invoice-document";
@@ -124,6 +124,14 @@ export default async function WelcomePage() {
             <div>
               <h2 id="price" className="display text-[28px]">{w.priceTitle}</h2>
               <p className="mt-1 text-muted-foreground">{w.priceLead(TRIAL_DAYS)}</p>
+              <ul className="mt-5 grid gap-2 text-[15px]">
+                {w.included.map((f) => (
+                  <li key={f} className="flex gap-2">
+                    <Check className="mt-1 size-4 shrink-0 text-cobalt" aria-hidden />
+                    {f}
+                  </li>
+                ))}
+              </ul>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-md border-2 border-cobalt bg-background p-5">

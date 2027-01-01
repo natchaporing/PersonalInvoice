@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 // Everything the account owns. Row-level security limits every query to the signed-in user's own rows.
 const TABLES = [
   "business_profiles", "signatories", "customers", "items", "documents", "document_lines", "payments", "wht_certificates",
-  "installments", "commission_payees", "commissions", "subscriptions", "billing_charges",
+  "installments", "commission_payees", "commissions", "contracts", "audit_log", "subscriptions", "billing_charges",
 ] as const;
 
 /** PDPA right to a copy of your data (s.30/s.31): a JSON file of the account's records. */

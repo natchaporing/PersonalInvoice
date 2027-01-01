@@ -840,13 +840,14 @@ try {
   await page.getByText("Your data", { exact: true }).waitFor();
   const exportRes = await page.request.get(`${BASE}/settings/data-export`);
   const exported = JSON.parse((await exportRes.body()).toString());
-  if (exportRes.status() !== 200 || exported.account?.email !== email || !(exported.documents?.length > 0) || !(exported.customers?.length > 0)) fail("data export incomplete");
+  if (exportRes.status() !== 200 || exported.account?.email !== email || !(exported.documents?.length > 0) || !(exported.customers?.length > 0) || !(exported.contracts?.length > 0) || !(exported.audit_log?.length > 0)) fail("data export incomplete");
   if (exported.documents.some((d) => d.owner_id !== exported.account.id)) fail("data export leaked someone else's rows");
   const logged = psql(`select count(*) from access_log where user_id = (select id from auth.users where email = '${email}')`);
   if (expired.status === 0 && !(Number(logged.stdout.trim()) > 10)) fail(`access log should record signed-in requests, got ${logged.stdout}`);
   await page.goto(`${BASE}/terms`);
   await page.getByRole("heading", { name: "Terms of service" }).waitFor();
   await page.getByRole("heading", { name: "Privacy notice" }).waitFor();
+  await page.getByRole("heading", { name: "Connecting Claude and other apps" }).waitFor();
   await page.getByText(/in Singapore/).first().waitFor();
   log("PDPA: data export complete and scoped; access log kept; terms + privacy notice published");
 

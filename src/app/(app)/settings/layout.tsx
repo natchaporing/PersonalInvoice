@@ -8,7 +8,7 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
   const m = await getMessages();
   return (
     <>
-      <PageHeader title={m.settings.title} subtitle={m.settings.subtitle} />
+      <PageHeader title={m.settings.title} subtitle={commercialMode() ? m.settings.subtitle : m.settings.subtitlePersonal} />
       <SettingsTabs billing={commercialMode()} connections={mcpEnabled()} />
       {children}
     </>
