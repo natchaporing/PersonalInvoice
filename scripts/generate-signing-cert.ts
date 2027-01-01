@@ -1,7 +1,7 @@
 // Creates a self-signed RSA-2048 signing certificate as a PKCS#12 bundle.
 // Usage: npx tsx scripts/generate-signing-cert.ts "Your Business Name" [years]
 // Prints SIGNING_P12_BASE64 and SIGNING_P12_PASSPHRASE for your environment (never commit them).
-// Replace later with a certificate from a Thai CA (e.g. for e-Tax) using the same two variables.
+// Replace later with a certificate from a Thai CA using the same two variables.
 import { randomBytes } from "node:crypto";
 import forge from "node-forge";
 

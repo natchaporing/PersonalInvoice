@@ -89,7 +89,7 @@ const searchCustomers = tool({
     return {
       customers: (data ?? []).map((c) => ({
         id: c.id, name_th: c.name_th, name_en: c.name_en, tax_id: c.tax_id, branch_code: c.branch_code,
-        is_juristic: c.is_juristic, address_th: c.address_th, address_en: c.address_en, postcode: c.postcode,
+        is_juristic: c.is_juristic, address_th: c.address_th, address_en: c.address_en,
         email: c.email, phone: c.phone, remark: c.remark,
       })),
     };
@@ -110,7 +110,6 @@ const createCustomer = tool({
     is_juristic: z.boolean().default(true).describe("true for a company (PND 53), false for an individual (PND 3)"),
     address_th: z.string().trim().max(500).optional(),
     address_en: z.string().trim().max(500).optional(),
-    postcode: z.string().regex(/^\d{5}$/).optional(),
     email: z.string().trim().max(200).optional(),
     phone: z.string().trim().max(50).optional(),
     remark: z.string().trim().max(2000).optional().describe("Private note (contact channel, exceptions); never printed"),
@@ -138,7 +137,6 @@ const updateCustomer = tool({
     is_juristic: z.boolean().optional().describe("true for a company (PND 53), false for an individual (PND 3)"),
     address_th: z.string().trim().max(500).nullable().optional(),
     address_en: z.string().trim().max(500).nullable().optional(),
-    postcode: z.string().regex(/^\d{5}$/).nullable().optional(),
     email: z.string().trim().max(200).nullable().optional(),
     phone: z.string().trim().max(50).nullable().optional(),
     remark: z.string().trim().max(2000).nullable().optional().describe("Private note; never printed"),
@@ -153,7 +151,7 @@ const updateCustomer = tool({
     return {
       updated: {
         id: data.id, name_th: data.name_th, name_en: data.name_en, tax_id: data.tax_id, branch_code: data.branch_code,
-        is_juristic: data.is_juristic, address_th: data.address_th, address_en: data.address_en, postcode: data.postcode,
+        is_juristic: data.is_juristic, address_th: data.address_th, address_en: data.address_en,
         email: data.email, phone: data.phone, remark: data.remark,
       },
       changed: Object.keys(patch),

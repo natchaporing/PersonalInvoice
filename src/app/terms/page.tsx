@@ -48,7 +48,7 @@ export default async function TermsPage() {
           <p>Tra ช่วยบุคคลธรรมดาจัดทำ ออก และส่งมอบใบเสนอราคา ใบแจ้งหนี้ ใบเสร็จรับเงิน ใบกำกับภาษี และเอกสารที่เกี่ยวข้อง คุณรับผิดชอบความถูกต้องของข้อมูลในเอกสาร การส่งมอบเอกสาร และการยื่นภาษีของคุณเอง Tra ไม่ใช่บริการบัญชีหรือที่ปรึกษาภาษี</p>
 
           <H2>ใบกำกับภาษีและการส่งมอบ</H2>
-          <p>ไฟล์ PDF ที่ดาวน์โหลดจาก Tra เป็นสำเนา ต้นฉบับใบกำกับภาษีต้องส่งมอบแบบกระดาษ หรือทาง e-Tax Invoice by Email หากคุณลงทะเบียนกับกรมสรรพากรแล้ว Tra เตรียมไฟล์และอีเมลให้ แต่การลงทะเบียนและการส่งเป็นหน้าที่ของคุณ ลายมือชื่อดิจิทัลในไฟล์เป็นตราของ Tra เพื่อยืนยันว่าเอกสารไม่ถูกแก้ไข ไม่ใช่ลายมือชื่อของคุณ</p>
+          <p>ไฟล์ PDF ที่ดาวน์โหลดจาก Tra เป็นสำเนา ต้นฉบับใบกำกับภาษีต้องพิมพ์และส่งมอบแบบกระดาษ ซึ่งเป็นหน้าที่ของคุณ Tra ไม่ได้เชื่อมต่อกับระบบ e-Tax ของกรมสรรพากร ลายมือชื่อดิจิทัลในไฟล์เป็นตราของ Tra เพื่อยืนยันว่าเอกสารไม่ถูกแก้ไข ไม่ใช่ลายมือชื่อของคุณ</p>
 
           <H2>ผู้ใช้บริการ</H2>
           <p>สำหรับบุคคลธรรมดาที่จดทะเบียนภาษีมูลค่าเพิ่ม เช่น ฟรีแลนซ์และผู้ประกอบการคนเดียว ยังไม่รองรับนิติบุคคล คุณต้องให้ข้อมูลที่ถูกต้องและดูแลรหัสผ่านของคุณ</p>
@@ -57,7 +57,7 @@ export default async function TermsPage() {
           <p>
             บัญชีใหม่ทดลองใช้ Pro ฟรี {TRIAL_DAYS} วัน ไม่ต้องใช้บัตร หลังจากนั้นการออกเอกสารต้องมีแพ็กเกจที่ชำระแล้ว: {price("pro_year")} ต่อปี หรือ {price("pro_month")} ต่อเดือน
             บวกภาษีมูลค่าเพิ่ม 7% (รวม {total("pro_year")} และ {total("pro_month")}) ช่วงที่ชำระจะเริ่มเมื่อหมดช่วงทดลองหรือช่วงปัจจุบัน แพ็กเกจไม่ต่ออายุอัตโนมัติ
-            การชำระเงินดำเนินการโดย Opn Payments (Omise) Tra ไม่เห็นหมายเลขบัตรของคุณ เราออกใบเสร็จรับเงิน/ใบกำกับภาษีทุกครั้งที่ชำระ และส่งต้นฉบับทาง e-Tax Invoice by Email
+            การชำระเงินดำเนินการโดย Opn Payments (Omise) Tra ไม่เห็นหมายเลขบัตรของคุณ เราออกใบเสร็จรับเงิน/ใบกำกับภาษีทุกครั้งที่ชำระ และส่งต้นฉบับกระดาษทางไปรษณีย์ตามที่อยู่ในข้อมูลกิจการของคุณ
           </p>
 
           <H2>การยกเลิกและคืนเงิน</H2>
@@ -102,7 +102,6 @@ export default async function TermsPage() {
             <li>Supabase: ฐานข้อมูล ระบบล็อกอิน และไฟล์ ที่สิงคโปร์</li>
             <li>Railway: เครื่องแม่ข่ายของเว็บ ที่สิงคโปร์</li>
             <li>Opn Payments (Omise): รับชำระเงิน ในประเทศไทย</li>
-            <li>ระบบ e-Tax Invoice by Email ของ ETDA: เมื่อส่งใบกำกับภาษีทางอีเมล</li>
           </List>
           <p className="mt-2">ข้อมูลถูกจัดเก็บที่สิงคโปร์ เราส่งข้อมูลไปต่างประเทศภายใต้สัญญาประมวลผลข้อมูลของผู้ให้บริการ ซึ่งมีข้อสัญญามาตรฐานและมาตรการคุ้มครองตามประกาศคณะกรรมการคุ้มครองข้อมูลส่วนบุคคลตามมาตรา 29 เราไม่ขายข้อมูลของคุณ</p>
 
@@ -137,7 +136,7 @@ export default async function TermsPage() {
           <p>Tra lets an individual prepare, issue and deliver quotations, invoices, receipts, tax invoices and related documents. You are responsible for what your documents say, for delivering them, and for your own tax filings. Tra is not an accounting or tax advisory service.</p>
 
           <H2>Tax invoices and delivery</H2>
-          <p>A PDF downloaded from Tra is a copy. The original of a tax invoice has to be delivered on paper, or by e-Tax Invoice by Email if you have registered for it with the Revenue Department. Tra prepares the file and the email, but registering and sending are yours to do. The digital signature in the file is Tra&apos;s seal showing the document hasn&apos;t been changed, not your signature.</p>
+          <p>A PDF downloaded from Tra is a copy. The original of a tax invoice has to be printed and delivered on paper, which is yours to do. Tra is not connected to the Revenue Department&apos;s e-Tax system. The digital signature in the file is Tra&apos;s seal showing the document hasn&apos;t been changed, not your signature.</p>
 
           <H2>Who can use it</H2>
           <p>Individuals registered for VAT, such as freelancers and sole proprietors. Company accounts are not offered yet. You must give accurate details and keep your password safe.</p>
@@ -146,7 +145,7 @@ export default async function TermsPage() {
           <p>
             A new account gets {TRIAL_DAYS} days of Pro free, with no card needed. After that, issuing documents needs a paid plan: {price("pro_year")} a year or {price("pro_month")} a month, plus 7% VAT
             ({total("pro_year")} and {total("pro_month")} in total). A paid period starts when your trial or current period ends. Plans don&apos;t renew by themselves. Payments are processed by
-            Opn Payments (Omise); Tra never sees your card number. We issue a receipt/tax invoice for every payment and deliver the original by e-Tax Invoice by Email.
+            Opn Payments (Omise); Tra never sees your card number. We issue a receipt/tax invoice for every payment and post the paper original to the address in your business profile.
           </p>
 
           <H2>Cancelling and refunds</H2>
@@ -191,7 +190,6 @@ export default async function TermsPage() {
             <li>Supabase: database, sign-in and files, in Singapore.</li>
             <li>Railway: web servers, in Singapore.</li>
             <li>Opn Payments (Omise): payments, in Thailand.</li>
-            <li>ETDA&apos;s e-Tax Invoice by Email service: when a tax invoice is sent by email.</li>
           </List>
           <p className="mt-2">Data is stored in Singapore. We transfer it under the providers&apos; data processing agreements, which include standard contractual clauses and safeguards under the PDPC notification for section 29. We do not sell your data.</p>
 

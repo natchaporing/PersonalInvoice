@@ -7,7 +7,6 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
 import { writeDraft } from "@/lib/data/drafts";
-import { generateEtaxPackage } from "@/lib/etax/generate";
 import { customerSnapshot, DocumentInput, isPayable, isTaxDocument, sellerSnapshot, signatorySnapshot } from "@/lib/domain/documents";
 import { fieldErrors, type FormState, invalid, money, optText } from "@/lib/domain/forms";
 import { generateSignedPdf } from "@/lib/pdf/generate";
@@ -90,21 +89,8 @@ async function regeneratePdfImpl(id: string): Promise<FormState> {
   return "error" in pdf ? { error: pdf.error } : { message: "Signed PDF generated." };
 }
 
-/** Build the e-Tax package (XML + signed PDF/A-3) for an issued tax document. */
-async function generateEtaxImpl(id: string): Promise<FormState> {
-  const { supabase, user } = await requireUser();
-  const res = await generateEtaxPackage(supabase, id, user.id);
-  revalidateDocs(id);
-  if (!res.ok) return { error: res.problems.join(" ") };
-  return {
-    message: res.testCert
-      ? "e-Tax package generated and signed with the TEST certificate. The Revenue Department will not accept it until you sign with a CA-issued certificate."
-      : "e-Tax package generated.",
-  };
-}
-
-/** Records how the original reached the buyer (paper or e-Tax Invoice by Email), or clears it. */
-async function markDeliveredImpl(id: string, via: "paper" | "etax_email" | null): Promise<FormState> {
+/** Records that the paper original reached the buyer, or clears it. */
+async function markDeliveredImpl(id: string, via: "paper" | null): Promise<FormState> {
   const { supabase } = await requireUser();
   const { error } = await supabase
     .from("documents")
@@ -223,9 +209,6 @@ export async function issueDocument(...args: Parameters<typeof issueDocumentImpl
 }
 export async function regeneratePdf(...args: Parameters<typeof regeneratePdfImpl>): Promise<FormState> {
   return localizeState(await regeneratePdfImpl(...args), await getLocale());
-}
-export async function generateEtax(...args: Parameters<typeof generateEtaxImpl>): Promise<FormState> {
-  return localizeState(await generateEtaxImpl(...args), await getLocale());
 }
 export async function markDelivered(...args: Parameters<typeof markDeliveredImpl>): Promise<FormState> {
   return localizeState(await markDeliveredImpl(...args), await getLocale());

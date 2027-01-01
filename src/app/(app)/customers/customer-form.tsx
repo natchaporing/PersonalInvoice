@@ -51,9 +51,6 @@ export function CustomerForm({ customer, next }: { customer?: Tables<"customers"
           <Field label={t.email} htmlFor="email" error={e.email}>
             <Input id="email" name="email" type="email" defaultValue={dv("email")} />
           </Field>
-          <Field label={t.postcode} htmlFor="postcode" error={e.postcode} hint={t.postcodeHint}>
-            <Input id="postcode" name="postcode" inputMode="numeric" maxLength={5} className="num" defaultValue={dv("postcode")} />
-          </Field>
           <Field label={t.phone} htmlFor="phone" error={e.phone}>
             <Input id="phone" name="phone" type="tel" defaultValue={dv("phone")} />
           </Field>

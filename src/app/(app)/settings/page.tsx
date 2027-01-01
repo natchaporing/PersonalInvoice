@@ -1,4 +1,3 @@
-import { listDistricts, listProvinces, listSubdistricts } from "@/lib/etax/geo";
 import { getMessages } from "@/lib/i18n/server";
 import { operator } from "@/lib/operator";
 import { requireUser } from "@/lib/supabase/server";
@@ -24,9 +23,6 @@ export default async function Settings({ searchParams }: PageProps<"/settings">)
       <ProfileForm
         profile={profile}
         defaults={{ name_th: str(user.user_metadata?.full_name), tax_id: str(user.user_metadata?.tax_id), email: user.email ?? "" }}
-        provinces={listProvinces()}
-        initialDistricts={profile?.addr_province_code ? listDistricts(profile.addr_province_code) : []}
-        initialSubdistricts={profile?.addr_district_code ? listSubdistricts(profile.addr_district_code) : []}
       />
       <div className="mt-8 max-w-4xl">
         <Signatories people={people ?? []} />

@@ -5,7 +5,6 @@ import { z } from "zod";
 import { formHelpers, formObject, type FormState, invalid, submitted } from "@/lib/domain/forms";
 import type { Messages } from "@/lib/i18n/messages";
 import { getMessages } from "@/lib/i18n/server";
-import { isValidGeo } from "@/lib/etax/geo";
 import { requireUser } from "@/lib/supabase/server";
 import { isJuristicTaxId } from "@/lib/thai/tax-id";
 
@@ -36,24 +35,9 @@ function profileSchema(m: Messages) {
       (v) => (typeof v === "string" ? v.replace(/\D/g, "") || null : v),
       z.string().regex(/^(\d{10}|\d{13}|\d{15})$/, t.errPromptPay).nullable(),
     ),
-    addr_building_number: f.optText(60),
-    addr_street: f.optText(120),
-    addr_province_code: f.optText(2),
-    addr_district_code: f.optText(4),
-    addr_subdistrict_code: f.optText(6),
-    addr_postcode: f.postcode,
     bank_account_type: z.preprocess((v) => (v === "" ? null : v), z.enum(["savings", "current"]).nullable()),
   })
   .superRefine((p, ctx) => {
-    // e-Tax needs the seller address as structured codes. Either leave all of it empty or complete it.
-    const geo = [p.addr_building_number, p.addr_province_code, p.addr_district_code, p.addr_subdistrict_code, p.addr_postcode];
-    if (geo.some(Boolean)) {
-      if (!geo.every(Boolean)) {
-        ctx.addIssue({ code: "custom", path: ["addr_building_number"], message: t.errEtaxTogether });
-      } else if (!isValidGeo(p.addr_province_code!, p.addr_district_code!, p.addr_subdistrict_code!)) {
-        ctx.addIssue({ code: "custom", path: ["addr_subdistrict_code"], message: t.errGeo });
-      }
-    }
     const bank = [p.bank_name_th, p.bank_account_name, p.bank_account_number];
     if (bank.some(Boolean) && !bank.every(Boolean)) {
       ctx.addIssue({ code: "custom", path: ["bank_account_number"], message: t.errBankTogether });

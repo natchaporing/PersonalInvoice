@@ -71,7 +71,7 @@ try {
   await page.getByLabel("Name (English)", { exact: true }).first().fill("Natcha Payer");
   await page.getByLabel("Address (Thai)", { exact: true }).first().fill("9 ถนนสุขุมวิท แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร 10110");
   await page.getByRole("button", { name: "Save profile" }).click();
-  await page.getByText("Business profile saved.").waitFor(); // e-Tax address left empty: its disabled selects aren't submitted
+  await page.getByText("Business profile saved.").waitFor();
   log("checkout asks for the business profile first");
 
   // Tra's seller: another account with a complete profile, complimentary so it can always issue

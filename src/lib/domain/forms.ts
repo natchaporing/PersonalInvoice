@@ -9,7 +9,6 @@ export interface ValidationMessages {
   branch5: string;
   number: (label: string) => string;
   negative: (label: string) => string;
-  postcode5: string;
   fixFields: string;
 }
 
@@ -19,7 +18,6 @@ const EN: ValidationMessages = {
   branch5: "Branch number is 5 digits (00000 = head office)",
   number: (label) => `${label} must be a number`,
   negative: (label) => `${label} cannot be negative`,
-  postcode5: "Postcode is 5 digits",
   fixFields: "Please fix the highlighted fields.",
 };
 
@@ -44,14 +42,13 @@ export function formHelpers(v: ValidationMessages = EN) {
         const n = Number(x.replace(/,/g, "").trim() || "0");
         return Number.isFinite(n) ? thbToSatang(n) : NaN;
       }, z.number({ message: v.number(label) }).int().min(0, v.negative(label))),
-    postcode: z.preprocess((x) => (x == null ? null : typeof x === "string" ? x.replace(/\D/g, "") || null : x), z.string().regex(/^\d{5}$/, v.postcode5).nullable()),
     v,
   };
 }
 
 // English defaults for code that has not moved to formHelpers(m.validation) yet.
 const en = formHelpers();
-export const { optText, reqText, taxId, optTaxId, branchCode, money, postcode } = en;
+export const { optText, reqText, taxId, optTaxId, branchCode, money } = en;
 
 export const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
 

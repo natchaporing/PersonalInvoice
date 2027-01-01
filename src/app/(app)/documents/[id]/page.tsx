@@ -6,12 +6,9 @@ import { A4 } from "@/components/invoice-document";
 import { InvoiceModern } from "@/components/invoice-modern";
 import { PreviewFrame } from "@/components/preview-frame";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
+import { getDocumentBundle, paidAmount } from "@/lib/data/documents";
 import { isAdjustment, isOverdue, isPayable, isTaxDocument, todayBangkok } from "@/lib/domain/documents";
 import { installmentStage } from "@/lib/domain/installments";
-import { etaxEmailSubject, isEtaxEmailType } from "@/lib/etax/email";
-import { prepareEtaxInput } from "@/lib/etax/prepare";
-import { isEtaxDocType } from "@/lib/etax/xml";
 import { docTypeLabel } from "@/lib/i18n/format";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
@@ -22,7 +19,6 @@ import { DocumentActions } from "./document-actions";
 import { CommissionPanel } from "./commission-panel";
 import { ContractPanel } from "./contract-panel";
 import { DeliveryPanel } from "./delivery-panel";
-import { EtaxPanel } from "./etax-panel";
 import { type InstallmentRow, InstallmentsPanel } from "./installments-panel";
 import { type CertRow, type PaymentRow, PaymentsPanel, WhtPanel } from "./panels";
 
@@ -34,23 +30,12 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
   if (!bundle) notFound();
   const { doc, view, payments, certificates, ref } = bundle;
   const today = todayBangkok();
-  const etaxProfile = isEtaxDocType(doc.doc_type) ? await getProfile(supabase, user.id) : null;
 
   // Short-lived links to private files.
   const sign = async (path: string | null) =>
     path ? (await supabase.storage.from("documents").createSignedUrl(path, 600, { download: path.endsWith(".pdf") && path.includes("/documents/") })).data?.signedUrl ?? null : null;
-  const signDownload = async (path: string | null) => (path ? (await supabase.storage.from("documents").createSignedUrl(path, 600, { download: true })).data?.signedUrl ?? null : null);
-  const showEtax = isEtaxDocType(doc.doc_type) && (doc.status === "issued" || doc.status === "paid");
-  const etaxProblems = showEtax
-    ? (() => {
-        const r = prepareEtaxInput({ doc, lines: bundle.lines, customer: bundle.customer, profile: etaxProfile, ref: bundle.ref });
-        return "problems" in r ? r.problems : [];
-      })()
-    : [];
-  const [pdfUrl, etaxXmlUrl, etaxPdfUrl, paymentRows, certRows] = await Promise.all([
+  const [pdfUrl, paymentRows, certRows] = await Promise.all([
     sign(doc.pdf_path),
-    signDownload(doc.etax_xml_path),
-    signDownload(doc.etax_pdf_path),
     Promise.all(payments.map(async (p): Promise<PaymentRow> => ({ ...p, slipUrl: await sign(p.slip_path) }))),
     Promise.all(certificates.map(async (c): Promise<CertRow> => ({ ...c, fileUrl: await sign(c.file_path) }))),
   ]);
@@ -150,27 +135,8 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
           {isQuotation && doc.status !== "void" && (
             <CommissionPanel quotationId={id} taxable={doc.taxable} rows={commissions.data ?? []} today={today} payees={payees.data ?? []} defaultOpen={commission === "open"} />
           )}
-          {isEtaxEmailType(doc.doc_type) && doc.number && (doc.status === "issued" || doc.status === "paid") && (
-            <DeliveryPanel
-              id={id}
-              subject={etaxEmailSubject({ docType: doc.doc_type, issueDate: doc.issue_date, number: doc.number, refNumber: ref?.number })}
-              customerEmail={bundle.customer?.email ?? null}
-              pdfUrl={pdfUrl}
-              deliveredVia={doc.delivered_via}
-              deliveredAt={doc.delivered_at}
-            />
-          )}
-          {showEtax && (
-            <EtaxPanel
-              id={id}
-              problems={etaxProblems}
-              status={doc.etax_status}
-              testCert={doc.etax_test_cert}
-              generatedAt={doc.etax_generated_at}
-              xmlUrl={etaxXmlUrl}
-              pdfUrl={etaxPdfUrl}
-              error={doc.etax_error}
-            />
+          {isTaxDocument(doc.doc_type) && (doc.status === "issued" || doc.status === "paid") && (
+            <DeliveryPanel id={id} deliveredVia={doc.delivered_via} deliveredAt={doc.delivered_at} />
           )}
           {isPayable(doc.doc_type) && doc.status !== "draft" && doc.status !== "void" && (
             <PaymentsPanel documentId={id} payments={paymentRows} netReceivable={doc.net_receivable} paid={paid} today={today} open={doc.status === "issued"} />
