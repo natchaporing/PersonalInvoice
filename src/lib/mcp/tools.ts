@@ -399,13 +399,38 @@ async function saveDraftFromArgs({ supabase, ownerId, origin }: McpContext & { o
   };
 }
 
+/** Draft the receipt for an invoice (or find the one it has) and describe it. */
+async function receiptFor(
+  { supabase, ownerId, origin }: Pick<McpContext, "supabase" | "ownerId"> & { origin: string },
+  inv: { id: string; number: string | null; status: string },
+) {
+  if (inv.status !== "issued" && inv.status !== "paid") throw new ToolError(`This invoice is ${inv.status}; only an issued or paid invoice can get a receipt.`);
+  const r = await writeReceiptDraft(supabase, ownerId, inv.id);
+  if ("error" in r) throw new ToolError(r.error);
+  const { data: d } = await supabase.from("documents").select("doc_type, status, number, issue_date, total, vat, net_receivable, notes, customers(name_th)").eq("id", r.id).single();
+  return {
+    created: r.created,
+    invoice: { id: inv.id, number: inv.number, status: inv.status },
+    receipt: d ? {
+      id: r.id, type: d.doc_type, status: d.status, number: d.number, issue_date: d.issue_date,
+      customer: (d.customers as { name_th?: string } | null)?.name_th ?? null,
+      total: baht(d.total), vat: baht(d.vat), net_receivable: baht(d.net_receivable), notes: d.notes,
+    } : { id: r.id },
+    warnings: inv.status === "paid" ? [] : ["The invoice is not recorded as fully paid. Issue the receipt only once the money is in."],
+    url: docUrl(origin, r.id),
+    next_step: d && d.status !== "draft" ? "The receipt is already issued." : "Open the url to review, then issue it in Tra. Issuing assigns the number and cannot be undone.",
+  };
+}
+
 const createDraftDocument = tool({
   name: "create_draft_document",
   title: "Create draft document",
   description:
     "Create a DRAFT quotation, invoice, plain receipt (never has VAT), tax invoice, receipt/tax invoice, or credit/debit note. Drafts have no number and are not legal documents: " +
     "the owner reviews and issues them in Tra (the returned url). Amounts are in baht. Find the customer_id with search_customers " +
-    "(or create_customer). Credit/debit notes need ref_document_id (an issued document) and reason. Totals are calculated by Tra.",
+    "(or create_customer). Credit/debit notes need ref_document_id (an issued document) and reason. Totals are calculated by Tra. " +
+    "For a receipt against an invoice, give the invoice as ref_document_id: the receipt is linked to it, so income counts once, and its " +
+    "lines, totals and type are copied from the invoice (the lines given here are not used).",
   input: z.object({
     type: docTypeEnum,
     customer_id: DraftFields.customer_id,
@@ -425,6 +450,13 @@ const createDraftDocument = tool({
   }),
   readOnly: false,
   async run(ctx, a) {
+    if (a.ref_document_id && (a.type === "receipt" || a.type === "receipt_tax_invoice")) {
+      const { data: inv } = await ctx.supabase
+        .from("documents").select("id, number, status, customer_id").eq("doc_type", "invoice").eq("id", a.ref_document_id).maybeSingle();
+      if (!inv) throw new ToolError("ref_document_id is not an invoice. For a receipt, give the invoice it settles, or leave it out.");
+      if (inv.customer_id !== a.customer_id) throw new ToolError("That invoice belongs to another customer.");
+      return { ...(await receiptFor(ctx, inv)), note: "Lines, totals and type are the invoice's; the lines given in this call were not used." };
+    }
     return saveDraftFromArgs(ctx, null, a);
   },
 });
@@ -444,22 +476,7 @@ const createReceiptFromInvoice = tool({
     const q = supabase.from("documents").select("id, number, status").eq("doc_type", "invoice");
     const { data: inv } = await (a.invoice_id ? q.eq("id", a.invoice_id) : q.eq("number", a.invoice_number!)).maybeSingle();
     if (!inv) throw new ToolError("Invoice not found.");
-    if (inv.status !== "issued" && inv.status !== "paid") throw new ToolError(`This invoice is ${inv.status}; only an issued or paid invoice can get a receipt.`);
-    const r = await writeReceiptDraft(supabase, ownerId, inv.id);
-    if ("error" in r) throw new ToolError(r.error);
-    const { data: d } = await supabase.from("documents").select("doc_type, status, number, issue_date, total, vat, net_receivable, notes, customers(name_th)").eq("id", r.id).single();
-    return {
-      created: r.created,
-      invoice: { id: inv.id, number: inv.number, status: inv.status },
-      receipt: d ? {
-        id: r.id, type: d.doc_type, status: d.status, number: d.number, issue_date: d.issue_date,
-        customer: (d.customers as { name_th?: string } | null)?.name_th ?? null,
-        total: baht(d.total), vat: baht(d.vat), net_receivable: baht(d.net_receivable), notes: d.notes,
-      } : { id: r.id },
-      warnings: inv.status === "paid" ? [] : ["The invoice is not recorded as fully paid. Issue the receipt only once the money is in."],
-      url: docUrl(origin, r.id),
-      next_step: d && d.status !== "draft" ? "The receipt is already issued." : "Open the url to review, then issue it in Tra. Issuing assigns the number and cannot be undone.",
-    };
+    return receiptFor({ supabase, ownerId, origin }, inv);
   },
 });
 

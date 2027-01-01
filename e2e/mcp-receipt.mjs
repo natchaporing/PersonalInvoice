@@ -54,7 +54,16 @@ try {
   await page.getByRole("button", { name: "Record payment" }).click(); // default amount = balance
   await page.getByText(/document is now paid/).waitFor();
 
-  // 3. The receipt: by number, linked, and only one
+  // 3. The same through create_draft_document with the invoice as ref_document_id: linked, lines from the invoice
+  const viaDraft = (over) => call("create_draft_document", { type: "receipt", customer_id: customers[0].id, ref_document_id: id, lines: [{ description_th: "ไม่ใช้", quantity: 1, unit_price: 5 }], ...over });
+  if (!/not an invoice/.test((await viaDraft({ ref_document_id: customers[0].id })).error ?? "")) fail("ref_document_id must be an invoice");
+  if (!/another customer/.test((await viaDraft({ customer_id: id })).error ?? "")) fail("the customer must match the invoice");
+  const d = await viaDraft({});
+  if (!d.created || d.receipt?.type !== "receipt" || d.receipt.total !== 1000 || !d.receipt.notes.includes(number)) fail(`receipt via draft: ${JSON.stringify(d)}`);
+  if ((await viaDraft({})).receipt.id !== d.receipt.id) fail("a second draft call should return the same receipt");
+  await call("delete_draft_document", { id: d.receipt.id });
+
+  // 4. The receipt: by number, linked, and only one
   const r = await call("create_receipt_from_invoice", { invoice_number: number });
   if (!r.created || r.receipt?.type !== "receipt" || r.receipt.status !== "draft" || r.receipt.total !== 1000 || r.warnings.length) fail(`receipt: ${JSON.stringify(r)}`);
   if (!/Received \d+ \w+ \d{4}/.test(r.receipt.notes) || !r.receipt.notes.includes(number)) fail(`receipt notes: ${r.receipt.notes}`);
