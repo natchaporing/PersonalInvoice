@@ -1,6 +1,6 @@
 import type { Tables } from "@/lib/supabase/database.types";
 
-export const TRIAL_DAYS = 15;
+export const TRIAL_DAYS = 30;
 
 export type PlanKey = "pro_year" | "pro_month";
 
@@ -9,7 +9,7 @@ export type PlanKey = "pro_year" | "pro_month";
  * The database's plan_price() holds the VAT-inclusive amount actually charged and is the source of truth; keep in step.
  */
 export const PLANS: Record<PlanKey, { label: string; th: string; price: number; period: string; periodTh: string }> = {
-  pro_year: { label: "Pro · yearly", th: "รายปี", price: 249000, period: "year", periodTh: "ปี" },
+  pro_year: { label: "Pro · yearly", th: "รายปี", price: 199000, period: "year", periodTh: "ปี" },
   pro_month: { label: "Pro · monthly", th: "รายเดือน", price: 24900, period: "month", periodTh: "เดือน" },
 };
 

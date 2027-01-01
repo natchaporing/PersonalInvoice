@@ -56,7 +56,7 @@ try {
   await page.getByLabel("Confirm email").fill(email);
   await page.getByLabel("Password").fill("correct-horse-battery");
   await page.getByLabel(/I agree to the terms/).check();
-  await page.getByRole("button", { name: "Start your 15-day free trial" }).click();
+  await page.getByRole("button", { name: "Start your 30-day free trial" }).click();
   await page.getByText(/We sent a confirmation link/).waitFor();
   await page.goto(await confirmationLink(email));
   await page.waitForURL(/\/settings/);
@@ -132,7 +132,7 @@ try {
     await page.getByLabel("Card number").fill(number);
     await page.getByLabel("Expiry (MM/YY)").fill("12/30");
     await page.getByLabel("CVC").fill("123");
-    await page.getByRole("button", { name: "Pay ฿2,664.30" }).click();
+    await page.getByRole("button", { name: "Pay ฿2,129.30" }).click();
   };
   await payByCard("4242424242424242");
   await page.waitForURL(/\/settings\/billing\?paid=/);

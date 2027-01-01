@@ -78,7 +78,7 @@ export async function signIn(_: AuthState, form: FormData): Promise<AuthState> {
   redirect(safeNext(form.get("next")));
 }
 
-/** Creates the account with a 15-day trial (started by the database). Individuals only: a company tax ID is refused. */
+/** Creates the account with a 30-day trial (started by the database). Individuals only: a company tax ID is refused. */
 export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   const m = await getMessages();
   if (!commercialMode()) return { error: m.auth.signUpClosed };

@@ -37,12 +37,12 @@ describe("accessFor", () => {
 
 describe("prices", () => {
   it("adds 7% VAT on top of the plan price", () => {
-    expect(withVat(PLANS.pro_year.price)).toEqual({ net: 249000, vat: 17430, total: 266430 });
+    expect(withVat(PLANS.pro_year.price)).toEqual({ net: 199000, vat: 13930, total: 212930 });
     expect(withVat(PLANS.pro_month.price)).toEqual({ net: 24900, vat: 1743, total: 26643 });
     // Must match plan_price() in the database
-    expect([planTotal("pro_year"), planTotal("pro_month")]).toEqual([266430, 26643]);
+    expect([planTotal("pro_year"), planTotal("pro_month")]).toEqual([212930, 26643]);
   });
-  it("yearly saves about 17% over monthly", () => expect(yearlySavingPct()).toBe(17));
+  it("yearly saves about 33% over monthly", () => expect(yearlySavingPct()).toBe(33));
 });
 
 describe("tax IDs", () => {

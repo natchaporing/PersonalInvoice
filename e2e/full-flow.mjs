@@ -59,7 +59,7 @@ try {
   await page.getByRole("button", { name: /EN/ }).click();
   await page.getByRole("heading", { level: 1, name: /tax invoices/ }).waitFor();
   await shot("00-welcome");
-  await page.getByRole("link", { name: /Start your 15-day free trial/ }).first().click();
+  await page.getByRole("link", { name: /Start your 30-day free trial/ }).first().click();
   await page.waitForURL(/\/register$/);
   log("landing page shows the positioning and leads to the trial");
 
@@ -68,10 +68,10 @@ try {
   if (!page.url().includes("/login")) fail(`expected redirect to /login, got ${page.url()}`);
   await shot("01-login");
 
-  // 2. Register (individuals only, 15-day trial): company IDs, bad checksums and missing consent are refused
-  await page.getByRole("link", { name: "Start a 15-day free trial" }).click();
+  // 2. Register (individuals only, 30-day trial): company IDs, bad checksums and missing consent are refused
+  await page.getByRole("link", { name: "Start a 30-day free trial" }).click();
   await page.waitForURL(/\/register/);
-  const submit = page.getByRole("button", { name: "Start your 15-day free trial" });
+  const submit = page.getByRole("button", { name: "Start your 30-day free trial" });
   const fillRegister = async (taxId, terms) => {
     await page.getByLabel("Your name").fill("ณัฐชา ใจดี");
     await page.getByLabel("Personal tax ID").fill(taxId);
@@ -115,10 +115,10 @@ try {
   await page.getByText("Email confirmed. Welcome!").waitFor();
   log("registered, confirmed by the resent email link", email);
   // The trial starts at sign-up, and Settings is prefilled from the registration
-  await page.getByText("Free trial: 15 days left").waitFor();
+  await page.getByText("Free trial: 30 days left").waitFor();
   if ((await page.getByLabel("Name (Thai)").first().inputValue()) !== "ณัฐชา ใจดี") fail("profile name should be prefilled from sign-up");
   if ((await page.getByLabel("Tax ID", { exact: true }).first().inputValue()) !== "1101700123456") fail("profile tax ID should be prefilled from sign-up");
-  log("15-day trial started; profile prefilled from sign-up");
+  log("30-day trial started; profile prefilled from sign-up");
 
   // The original link (PKCE, already used or superseded) in a fresh browser: clear message, no crash
   const stale = await browser.newContext();
@@ -794,7 +794,7 @@ try {
   await op.getByLabel("Confirm email").fill(otherEmail);
   await op.getByLabel("Password").fill(password);
   await op.getByLabel(/I agree to the terms/).check();
-  await op.getByRole("button", { name: "Start your 15-day free trial" }).click();
+  await op.getByRole("button", { name: "Start your 30-day free trial" }).click();
   await op.getByText(/We sent a confirmation link/).waitFor();
   await op.goto(await confirmationLink(otherEmail));
   await op.waitForURL(/\/settings/);
@@ -819,14 +819,14 @@ try {
   // 20. Billing: choose yearly during the trial, pay in test mode, plan active from the trial's end
   await page.goto(`${BASE}/billing`); // old address redirects into Settings
   await page.waitForURL(/\/settings\/billing$/);
-  await page.getByText("Free trial: 15 days left", { exact: false }).first().waitFor();
+  await page.getByText("Free trial: 30 days left", { exact: false }).first().waitFor();
   await page.getByRole("link", { name: "Choose yearly" }).click();
   await page.waitForURL(/\/settings\/billing\/checkout\?plan=pro_year/);
-  for (const t of ["฿2,490.00", "฿174.30", "฿2,664.30"]) await page.getByText(t, { exact: true }).first().waitFor();
+  for (const t of ["฿1,990.00", "฿139.30", "฿2,129.30"]) await page.getByText(t, { exact: true }).first().waitFor();
   await page.getByText("It starts when your free trial ends").waitFor();
   await page.getByLabel(/Credit or debit card/).check();
   await shot("12-checkout");
-  await page.getByRole("button", { name: "Pay ฿2,664.30 (test)" }).click();
+  await page.getByRole("button", { name: "Pay ฿2,129.30 (test)" }).click();
   await page.waitForURL(/\/settings\/billing\?paid=/);
   await page.getByText("Payment received. Thank you!").waitFor();
   await page.getByText(/Pro · yearly, paid until/).first().waitFor();
