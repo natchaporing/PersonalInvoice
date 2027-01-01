@@ -47,7 +47,7 @@ export default async function Dashboard() {
       .neq("status", "draft")
       .gte("issue_date", `${Number(year) - 1}-01-01`)
       .limit(5000),
-    supabase.from("payments").select("document_id, amount").limit(10000),
+    supabase.from("payments").select("document_id, amount, paid_on").limit(10000),
     supabase
       .from("documents")
       .select("id, number, doc_type, status, issue_date, due_date, total, customer_snapshot, customers(name_th)")
@@ -64,10 +64,8 @@ export default async function Dashboard() {
   const r = receivables(all, paidByDoc, today);
   const thisMonth = vatSummary(all, (d) => monthOf(d.issue_date) === month, incomeSign);
   const ytd = vatSummary(all, (d) => d.issue_date.startsWith(year), incomeSign);
-  const inMonth = (d: { issue_date: string }) => monthOf(d.issue_date) === month;
-  const inYear = (d: { issue_date: string }) => d.issue_date.startsWith(year);
-  const revenue = vatRegistered ? thisMonth.sales : plainIncome(all, inMonth);
-  const yearIncome = vatRegistered ? ytd.sales : plainIncome(all, inYear);
+  const revenue = vatRegistered ? thisMonth.sales : plainIncome(all, payments ?? [], (d) => monthOf(d) === month);
+  const yearIncome = vatRegistered ? ytd.sales : plainIncome(all, payments ?? [], (d) => d.startsWith(year));
   const pct = Math.min(100, Math.round((Math.max(0, yearIncome) / VAT_REGISTRATION_THRESHOLD) * 100));
   const deadline = pp30Deadlines(month);
 

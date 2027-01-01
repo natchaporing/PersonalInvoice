@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDocumentBundle, getProfile, paidAmount } from "@/lib/data/documents";
 import { writeDraft } from "@/lib/data/drafts";
-import { customerSnapshot, DocumentInput, isPayable, isTaxDocument, NOT_VAT_REGISTERED, sellerSnapshot, signatorySnapshot } from "@/lib/domain/documents";
+import { customerSnapshot, DocumentInput, isPayable, isTaxDocument, NOT_VAT_REGISTERED, sellerSnapshot, signatorySnapshot, todayBangkok } from "@/lib/domain/documents";
 import { fieldErrors, type FormState, invalid, money, optText } from "@/lib/domain/forms";
 import { generateSignedPdf } from "@/lib/pdf/generate";
 import { requireUser } from "@/lib/supabase/server";
@@ -168,6 +168,24 @@ async function recordPaymentImpl(documentId: string, _: FormState, form: FormDat
   return { message: paid >= doc.net_receivable ? "Payment recorded. The document is now paid." : "Payment recorded." };
 }
 
+/** Corrects the day a payment came in; income is counted on that day. */
+async function changePaymentDateImpl(paymentId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { supabase, user } = await requireUser();
+  const parsed = Payment.shape.paid_on.safeParse(form.get("new_paid_on"));
+  if (!parsed.success) return { error: "Choose the payment date" };
+  if (parsed.data > todayBangkok()) return { error: "The payment date cannot be in the future." };
+  const { data: before } = await supabase.from("payments").select("document_id, paid_on").eq("id", paymentId).maybeSingle();
+  if (!before) return { error: "Payment not found." };
+  if (before.paid_on !== parsed.data) {
+    const { error } = await supabase.from("payments").update({ paid_on: parsed.data }).eq("id", paymentId);
+    if (error) return { error: error.message };
+    await supabase.from("audit_log").insert({ owner_id: user.id, document_id: before.document_id, action: "payment_date", detail: { from: before.paid_on, to: parsed.data } });
+  }
+  revalidateDocs(before.document_id);
+  revalidatePath("/payments");
+  return { message: "Payment date saved." };
+}
+
 const Certificate = z.object({
   certificate_no: optText(100),
   issued_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the certificate date"),
@@ -219,6 +237,9 @@ export async function voidDocument(...args: Parameters<typeof voidDocumentImpl>)
 }
 export async function recordPayment(...args: Parameters<typeof recordPaymentImpl>): Promise<FormState> {
   return localizeState(await recordPaymentImpl(...args), await getLocale());
+}
+export async function changePaymentDate(...args: Parameters<typeof changePaymentDateImpl>): Promise<FormState> {
+  return localizeState(await changePaymentDateImpl(...args), await getLocale());
 }
 export async function addWhtCertificate(...args: Parameters<typeof addWhtCertificateImpl>): Promise<FormState> {
   return localizeState(await addWhtCertificateImpl(...args), await getLocale());

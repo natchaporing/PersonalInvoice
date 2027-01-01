@@ -27,11 +27,27 @@ export function vatSign(d: Pick<ReportDoc, "doc_type" | "status">): 1 | -1 | 0 {
 export const incomeSign = (d: Pick<ReportDoc, "doc_type" | "status">): 1 | -1 | 0 =>
   d.doc_type === "receipt" && (d.status === "issued" || d.status === "paid") ? 1 : vatSign(d);
 
-/** Income of a business without VAT: every receipt, plus paid invoices that have no issued receipt (so none counts twice). */
-export function plainIncome(docs: (ReportDoc & { source_document_id: string | null })[], filter: (d: ReportDoc) => boolean): number {
-  const live = docs.filter((d) => d.status === "issued" || d.status === "paid");
-  const receipted = new Set(live.map((d) => d.source_document_id));
-  return live.filter(filter).reduce((s, d) => s + (d.doc_type === "invoice" ? (d.status === "paid" && !receipted.has(d.id) ? d.taxable : 0) : incomeSign(d) * d.taxable), 0);
+/**
+ * Income of a business without VAT, by the day the money came in: each payment counts on its own date, as a share of the
+ * amount before withholding. Receipts and credit notes count on their own date, unless the receipt's invoice has payments.
+ */
+export function plainIncome(
+  docs: (ReportDoc & { source_document_id: string | null })[],
+  payments: { document_id: string; amount: number; paid_on: string }[],
+  inPeriod: (date: string) => boolean,
+): number {
+  const live = new Map(docs.filter((d) => d.status === "issued" || d.status === "paid").map((d) => [d.id, d]));
+  const paid = new Set(payments.map((p) => p.document_id));
+  let sum = 0;
+  for (const p of payments) {
+    const d = live.get(p.document_id);
+    if (d && inPeriod(p.paid_on)) sum += d.net_receivable ? Math.round((p.amount * d.taxable) / d.net_receivable) : 0;
+  }
+  for (const d of live.values()) {
+    if (isPayable(d.doc_type) || (d.source_document_id && paid.has(d.source_document_id)) || !inPeriod(d.issue_date)) continue;
+    sum += incomeSign(d) * d.taxable;
+  }
+  return sum;
 }
 
 export const monthOf = (iso: string) => iso.slice(0, 7); // YYYY-MM

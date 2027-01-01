@@ -423,6 +423,16 @@ try {
   await page.reload();
   await page.locator("[data-slot=badge]", { hasText: /^paid$/ }).first().waitFor();
   log("payments recorded, document paid");
+  await page.getByRole("button", { name: "Change date" }).first().click();
+  const paidOn = page.locator('input[name="new_paid_on"]');
+  const lastYear = `${Number((await paidOn.inputValue()).slice(0, 4)) - 1}-12-29`;
+  await paidOn.fill(lastYear);
+  await page.getByRole("button", { name: "Save date" }).click();
+  await page.getByText("Payment date saved.").waitFor();
+  await page.reload();
+  await page.getByText(new RegExp(`Payment date changed · .* → ${lastYear}`)).waitFor();
+  await page.getByText(new RegExp(`^${lastYear} · `)).waitFor();
+  log("a payment's date can be corrected, and the change is logged");
 
   // 14. 50 Tawi certificate
   await page.getByLabel("Certificate no.").fill("WHT-2569-015");

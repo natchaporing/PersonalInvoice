@@ -84,6 +84,8 @@ const en = {
     slipField: "Transfer slip",
     slipHint: "Optional · PDF or image, up to 10 MB",
     record: "Record payment",
+    editDate: "Change date",
+    saveDate: "Save date",
   },
   wht: {
     title: "Withholding certificate",
@@ -325,6 +327,8 @@ const th: DocsMessages = {
     slipField: "สลิปโอนเงิน",
     slipHint: "ไม่บังคับ · PDF หรือรูปภาพ ไม่เกิน 10 MB",
     record: "บันทึกการรับชำระ",
+    editDate: "แก้วันที่",
+    saveDate: "บันทึกวันที่",
   },
   wht: {
     title: "หนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)",

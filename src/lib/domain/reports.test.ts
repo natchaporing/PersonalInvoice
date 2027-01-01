@@ -82,14 +82,24 @@ describe("plain receipts", () => {
 });
 
 describe("plainIncome", () => {
-  const d = (id: string, p: Partial<ReportDoc> & { source_document_id?: string } = {}) => ({ ...doc({ id, doc_type: "invoice", status: "paid", taxable: 100, ...p }), source_document_id: p.source_document_id ?? null });
-  it("counts a paid invoice and its receipt once, and skips what is unpaid, void or quoted", () => {
+  const d = (id: string, p: Partial<ReportDoc> & { source_document_id?: string } = {}) => ({
+    ...doc({ id, doc_type: "invoice", status: "paid", issue_date: "2027-01-01", taxable: 100, net_receivable: 100, ...p }), source_document_id: p.source_document_id ?? null,
+  });
+  const pay = (document_id: string, paid_on: string, amount = 100) => ({ document_id, paid_on, amount });
+  const year = (y: string) => (date: string) => date.startsWith(y);
+  it("counts money on the day it came in, not the receipt's date, and only once", () => {
+    const docs = [d("a"), d("rc", { doc_type: "receipt", status: "issued", source_document_id: "a" })];
+    expect(plainIncome(docs, [pay("a", "2026-12-29")], year("2026"))).toBe(100);
+    expect(plainIncome(docs, [pay("a", "2026-12-29")], year("2027"))).toBe(0);
+  });
+  it("counts part payments and the amount before withholding; skips unpaid, void and quoted", () => {
     const docs = [
-      d("paid"),
-      d("receipted"), d("rc", { doc_type: "receipt", status: "issued", source_document_id: "receipted" }),
-      d("voided"), d("x", { doc_type: "receipt", status: "void", source_document_id: "voided" }),
-      d("owed", { status: "issued" }), d("q", { doc_type: "quotation", status: "issued" }),
+      d("part", { status: "issued" }), d("wht", { taxable: 1000, net_receivable: 970 }),
+      d("owed", { status: "issued" }), d("v", { status: "void" }), d("q", { doc_type: "quotation", status: "issued" }),
     ];
-    expect(plainIncome(docs, () => true)).toBe(300);
+    expect(plainIncome(docs, [pay("part", "2027-01-05", 40), pay("wht", "2027-01-06", 970), pay("v", "2027-01-06")], year("2027"))).toBe(1040);
+  });
+  it("counts a receipt without recorded payments on its own date", () => {
+    expect(plainIncome([d("x", { doc_type: "receipt", status: "issued" })], [], year("2027"))).toBe(100);
   });
 });

@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
 import type { FormState } from "@/lib/domain/forms";
 import { useMessages } from "@/lib/i18n/client";
 import { formatTHB } from "@/lib/thai/money";
-import { addWhtCertificate, recordPayment } from "../actions";
+import { addWhtCertificate, changePaymentDate, recordPayment } from "../actions";
 
 export interface PaymentRow { id: string; paid_on: string; amount: number; method: string; reference: string | null; slipUrl: string | null }
 export interface CertRow { id: string; certificate_no: string | null; issued_on: string; wht_amount: number; income_amount: number; fileUrl: string | null }
@@ -20,6 +20,7 @@ export function PaymentsPanel({
   const [state, action] = useActionState<FormState, FormData>(recordPayment.bind(null, documentId), {});
   const e = state.fieldErrors ?? {};
   const dv = (k: string, fallback: string) => state.values?.[k] ?? fallback;
+  const [editing, setEditing] = useState<string | null>(null);
   const balance = Math.max(0, netReceivable - paid);
   const m = useMessages();
   const t = m.docs.payments;
@@ -36,11 +37,15 @@ export function PaymentsPanel({
           <ul className="divide-y rounded-md border">
             {payments.map((p) => (
               <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 text-sm">
-                <span>{p.paid_on} · {m.payments.method[p.method] ?? p.method}{p.reference && ` · ${p.reference}`}</span>
+                <span>
+                  {p.paid_on} · {m.payments.method[p.method] ?? p.method}{p.reference && ` · ${p.reference}`}{" "}
+                  <button type="button" className="text-cobalt underline" aria-expanded={editing === p.id} onClick={() => setEditing(editing === p.id ? null : p.id)}>{t.editDate}</button>
+                </span>
                 <span className="flex items-baseline gap-3">
                   {p.slipUrl && <a href={p.slipUrl} target="_blank" rel="noreferrer" className="text-cobalt underline">{t.slip}</a>}
                   <span className="num">฿{formatTHB(p.amount)}</span>
                 </span>
+                {editing === p.id && <PaymentDateForm payment={p} today={today} />}
               </li>
             ))}
           </ul>
@@ -72,6 +77,18 @@ export function PaymentsPanel({
         <FormMessage state={state} />
       </CardContent>
     </Card>
+  );
+}
+
+function PaymentDateForm({ payment, today }: { payment: PaymentRow; today: string }) {
+  const [state, action] = useActionState<FormState, FormData>(changePaymentDate.bind(null, payment.id), {});
+  const t = useMessages().docs.payments;
+  return (
+    <form action={action} className="flex w-full flex-wrap items-center gap-3 py-1">
+      <Input key={payment.paid_on} name="new_paid_on" type="date" aria-label={t.editDate} max={today} defaultValue={payment.paid_on} required className="w-44" />
+      <SubmitButton size="sm">{t.saveDate}</SubmitButton>
+      <FormMessage state={state} />
+    </form>
   );
 }
 
