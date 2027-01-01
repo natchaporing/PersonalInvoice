@@ -48,14 +48,12 @@ export const en = {
   actions: { delete: "Delete", deleting: "Deleting…", confirmDelete: (name: string) => `Delete ${name}?`, cancel: "Cancel", remove: "Remove", undo: "Undo" },
   nav: {
     menu: "Menu",
-    dashboard: "Dashboard",
+    dashboard: "Home",
     documents: "Documents",
+    allDocuments: "All documents",
+    payees: "Commission",
     customers: "Customers",
-    items: "Items",
-    payments: "Payments",
-    payees: "Payees",
-    contracts: "Contracts",
-    tax: "Tax & VAT",
+    reports: "Reports",
     settings: "Settings",
   },
   shell: {

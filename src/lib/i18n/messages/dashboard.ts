@@ -1,7 +1,7 @@
 // Dashboard text. English defines the shape; Thai must match it.
 
 const en = {
-  title: "Dashboard",
+  title: "Home",
   subtitle: "Where the money stands this month.",
   newDocument: "New document",
   receivables: "Outstanding receivables",
@@ -32,7 +32,7 @@ const en = {
 export type DashboardMessages = typeof en;
 
 const th: DashboardMessages = {
-  title: "ภาพรวม",
+  title: "หน้าหลัก",
   subtitle: "สถานะการเงินของเดือนนี้",
   newDocument: "สร้างเอกสาร",
   receivables: "ยอดค้างรับ",

@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/i18n/format";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { DocumentsTabs } from "../documents/documents-tabs";
 
 export async function generateMetadata() {
   return { title: `${(await getMessages()).contracts.title} · Tra` };
@@ -24,6 +25,7 @@ export default async function Contracts() {
   return (
     <>
       <PageHeader title={t.title} subtitle={t.subtitle} />
+      <DocumentsTabs />
       {!rows?.length ? (
         <EmptyState title={t.title}>{t.empty}</EmptyState>
       ) : (

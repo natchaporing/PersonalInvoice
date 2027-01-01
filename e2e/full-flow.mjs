@@ -331,11 +331,11 @@ try {
   log("theme fixed to Cobalt, no palette switcher");
   // The signed-in app switches to Thai and back
   await page.getByRole("button", { name: /TH/ }).click();
-  await page.getByRole("link", { name: "ภาพรวม" }).waitFor();
+  await page.getByRole("link", { name: "หน้าหลัก" }).waitFor();
   await page.getByRole("button", { name: "ออกจากระบบ" }).waitFor();
   await shot("03c-app-thai");
   await page.getByRole("button", { name: /EN/ }).click();
-  await page.getByRole("link", { name: "Dashboard" }).waitFor();
+  await page.getByRole("link", { name: "Home", exact: true }).waitFor();
   log("app switches between Thai and English");
 
   // 9. Issue & sign
@@ -800,9 +800,9 @@ try {
   // 20b. Every main screen in Thai: Thai headings, none of the English ones
   await ctx.addCookies([{ name: "lang", value: "th", url: BASE }]);
   const thai = [
-    ["/", "ภาพรวม", "Dashboard"], ["/documents", "เอกสาร", "Documents"], ["/customers", "ลูกค้า", "Customers"],
-    ["/items", "สินค้า/บริการ", "Items"], ["/payments", "การรับชำระ", "Payments"], ["/payees", "ผู้รับค่านายหน้า", "Payees"],
-    ["/tax", "ภาษี", "Tax & VAT"], ["/settings", "ตั้งค่า", "Settings"], ["/settings/billing", "ตั้งค่า", "Settings"], ["/documents/new", "สร้างเอกสาร", "New document"],
+    ["/", "หน้าหลัก", "Home"], ["/documents", "เอกสาร", "Documents"], ["/customers", "ลูกค้า", "Customers"],
+    ["/items", "สินค้า/บริการ", "Items"], ["/payments", "การรับชำระ", "Payments"], ["/payees", "ค่านายหน้า", "Commission"],
+    ["/tax", "รายงาน", "Reports"], ["/settings", "ตั้งค่า", "Settings"], ["/settings/billing", "ตั้งค่า", "Settings"], ["/documents/new", "สร้างเอกสาร", "New document"],
   ];
   for (const [path, th, en] of thai) {
     await page.goto(`${BASE}${path}`);
@@ -817,6 +817,22 @@ try {
   await ctx.addCookies([{ name: "lang", value: "en", url: BASE }]);
   await page.reload();
   log("main screens and a document page render in Thai");
+
+  // 20c. Six menu entries; the other screens are tabs and keep their menu entry highlighted
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await page.goto(BASE);
+  const entries = (await menu.getByRole("link").allInnerTexts()).map((x) => x.trim());
+  if (entries.join() !== "Home,Documents,Commission,Customers,Reports,Settings") fail(`unexpected menu: ${entries}`);
+  for (const [path, tabs, tab, entry] of [
+    ["/payments", "Documents", "Payments", "Documents"], ["/contracts", "Documents", "Contracts", "Documents"],
+    ["/items", "Settings", "Items", "Settings"], ["/payees", "Commission", "Payee profiles", "Commission"],
+  ]) {
+    await page.goto(`${BASE}${path}`);
+    const current = async (n) => (await n.locator('[aria-current="page"]').allInnerTexts()).map((x) => x.trim()).join();
+    const got = [await current(menu), await current(page.getByRole("navigation", { name: tabs, exact: true }))];
+    if (got[0] !== entry || got[1] !== tab) fail(`${path}: menu/tab highlighted ${got}`);
+  }
+  log("six menu entries; payments, contracts, items and payees are tabs");
 
   // 21. Sign out
   await page.getByRole("button", { name: "Sign out" }).click();

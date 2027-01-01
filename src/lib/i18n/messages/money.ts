@@ -19,7 +19,7 @@ const en = {
     colWithheld: "Withheld ฿",
   },
   tax: {
-    title: "Tax & VAT",
+    title: "Reports",
     subtitle: "Output VAT for your monthly PP30 return and the sales tax report.",
     prevMonth: "Previous month",
     nextMonth: "Next month",
@@ -41,7 +41,7 @@ const en = {
     total: "Total",
   },
   payees: {
-    title: "Payees",
+    title: "Commission",
     subtitle: "People and companies you pay commission to. Internal only: never shown on documents.",
     newTitle: "New payee",
     newButton: "New payee",
@@ -148,7 +148,7 @@ const th: MoneyMessages = {
     colWithheld: "ภาษีที่หัก ฿",
   },
   tax: {
-    title: "ภาษี",
+    title: "รายงาน",
     subtitle: "ภาษีขายสำหรับยื่น ภ.พ.30 รายเดือน และรายงานภาษีขาย",
     prevMonth: "เดือนก่อน",
     nextMonth: "เดือนถัดไป",
@@ -170,7 +170,7 @@ const th: MoneyMessages = {
     total: "รวม",
   },
   payees: {
-    title: "ผู้รับค่านายหน้า",
+    title: "ค่านายหน้า",
     subtitle: "บุคคลและบริษัทที่คุณจ่ายค่านายหน้าให้ ใช้ภายในเท่านั้น ไม่แสดงบนเอกสาร",
     newTitle: "ผู้รับค่านายหน้าใหม่",
     newButton: "เพิ่มผู้รับค่านายหน้า",

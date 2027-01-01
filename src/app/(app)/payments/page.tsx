@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { formatTHB } from "@/lib/thai/money";
-
+import { DocumentsTabs } from "../documents/documents-tabs";
 
 export default async function Payments() {
   const { supabase } = await requireUser();
@@ -21,6 +21,7 @@ export default async function Payments() {
   return (
     <>
       <PageHeader title={t.title} subtitle={t.subtitle} />
+      <DocumentsTabs />
       {!payments?.length && !certs?.length ? (
         <EmptyState title={t.emptyTitle}>{t.emptyBody}</EmptyState>
       ) : (

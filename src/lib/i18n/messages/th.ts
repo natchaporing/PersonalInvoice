@@ -46,14 +46,12 @@ export const th: Messages = {
   actions: { delete: "ลบ", deleting: "กำลังลบ…", confirmDelete: (name) => `ลบ ${name} ใช่ไหม`, cancel: "ยกเลิก", remove: "นำออก", undo: "ย้อนกลับ" },
   nav: {
     menu: "เมนู",
-    dashboard: "ภาพรวม",
+    dashboard: "หน้าหลัก",
     documents: "เอกสาร",
-    customers: "ลูกค้า",
-    items: "สินค้า/บริการ",
-    payments: "การรับชำระ",
+    allDocuments: "เอกสารทั้งหมด",
     payees: "ค่านายหน้า",
-    contracts: "สัญญา",
-    tax: "ภาษี",
+    customers: "ลูกค้า",
+    reports: "รายงาน",
     settings: "ตั้งค่า",
   },
   shell: {

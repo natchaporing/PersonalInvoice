@@ -5,8 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getMessages } from "@/lib/i18n/server";
+import { mcpEnabled } from "@/lib/mcp/crypto";
+import { commercialMode } from "@/lib/mode";
 import { requireUser } from "@/lib/supabase/server";
 import { formatTHB } from "@/lib/thai/money";
+import { SettingsTabs } from "../settings/settings-tabs";
 
 export default async function Items() {
   const { supabase } = await requireUser();
@@ -19,6 +22,7 @@ export default async function Items() {
         subtitle={t.subtitle}
         actions={<Button asChild><Link href="/items/new"><Plus /> {t.newButton}</Link></Button>}
       />
+      <SettingsTabs billing={commercialMode()} connections={mcpEnabled()} />
       {!items?.length ? (
         <EmptyState title={t.emptyTitle} action={<Button asChild><Link href="/items/new"><Plus /> {t.emptyAction}</Link></Button>}>
           {t.emptyBody}

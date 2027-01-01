@@ -11,6 +11,7 @@ import { getLocale, getMessages } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/supabase/server";
 import { formatTHB } from "@/lib/thai/money";
 import { cn } from "@/lib/utils";
+import { DocumentsTabs } from "./documents-tabs";
 
 const STATUSES: DocStatus[] = ["draft", "issued", "paid", "void"];
 
@@ -50,6 +51,7 @@ export default async function Documents({ searchParams }: PageProps<"/documents"
         subtitle={t.subtitle}
         actions={<Button asChild><Link href="/documents/new"><Plus /> {t.newDocument}</Link></Button>}
       />
+      <DocumentsTabs />
       <nav aria-label={t.filterType} className="mb-2 flex flex-wrap gap-2">
         <Link href={href(undefined, status)} className={chip(!type)} aria-current={!type ? "true" : undefined}>{t.allTypes}</Link>
         {DOC_TYPES.map((t) => (

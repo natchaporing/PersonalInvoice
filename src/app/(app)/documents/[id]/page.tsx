@@ -130,10 +130,10 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
             <InstallmentsPanel quotationId={id} taxable={doc.taxable} rows={installmentRows} locked={planLocked} />
           )}
           {isQuotation && doc.status !== "void" && (
-            <ContractPanel quotationId={id} issued={doc.status === "issued" || doc.status === "paid"} contracts={contractRows ?? []} />
+            <CommissionPanel quotationId={id} taxable={doc.taxable} rows={commissions.data ?? []} today={today} payees={payees.data ?? []} defaultOpen={commission === "open"} />
           )}
           {isQuotation && doc.status !== "void" && (
-            <CommissionPanel quotationId={id} taxable={doc.taxable} rows={commissions.data ?? []} today={today} payees={payees.data ?? []} defaultOpen={commission === "open"} />
+            <ContractPanel quotationId={id} issued={doc.status === "issued" || doc.status === "paid"} contracts={contractRows ?? []} />
           )}
           {isTaxDocument(doc.doc_type) && (doc.status === "issued" || doc.status === "paid") && (
             <DeliveryPanel id={id} deliveredVia={doc.delivered_via} deliveredAt={doc.delivered_at} />
