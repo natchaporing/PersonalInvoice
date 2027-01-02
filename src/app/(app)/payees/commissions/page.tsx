@@ -18,7 +18,7 @@ export default async function Commissions({ searchParams }: PageProps<"/payees/c
   const { supabase } = await requireUser();
   const sp = await searchParams;
   const payeeId = typeof sp.payee === "string" && /^[0-9a-f-]{36}$/.test(sp.payee) ? sp.payee : "";
-  let paidQuery = supabase.from("commissions").select("id, payee_id, payee_name, amount, wht, paid_on, paid_reference, quotation_id").not("paid_on", "is", null);
+  let paidQuery = supabase.from("commissions").select("id, payee_id, payee_name, amount, wht, paid_on, paid_reference, quotation_id, installments(position)").not("paid_on", "is", null);
   if (payeeId) paidQuery = paidQuery.eq("payee_id", payeeId);
   const [{ data: payees }, unpaid, { data: paid }] = await Promise.all([
     supabase.from("commission_payees").select("id, name").order("name"),
@@ -52,6 +52,7 @@ export default async function Commissions({ searchParams }: PageProps<"/payees/c
                     <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                       <span className="flex flex-wrap items-baseline gap-x-3">
                         <Link href={`/documents/${r.quotation_id}`} className="num text-cobalt hover:underline">{number}</Link>
+                        {r.installments && <span className="text-[12px] text-muted-foreground">{t.part(r.installments.position)}</span>}
                         {quote?.status === "void" && <span className="text-[12px] text-destructive">{t.quotationCancelled}</span>}
                         {!payeeId && (r.payee_id ? <Link href={`/payees/${r.payee_id}`} className="hover:underline">{r.payee_name}</Link> : <span>{r.payee_name}</span>)}
                       </span>

@@ -9,6 +9,7 @@ import type { DocStatus, DocType } from "@/lib/domain/documents";
 import type { FormState } from "@/lib/domain/forms";
 import type { NextStep } from "@/lib/domain/todos";
 import { useMessages } from "@/lib/i18n/client";
+import { formatTHB } from "@/lib/thai/money";
 import { cn } from "@/lib/utils";
 import { deleteDraft, issueDocument, regeneratePdf, voidDocument } from "../actions";
 import { createInstallmentInvoice, createReceiptFromInvoice } from "../installment-actions";
@@ -25,6 +26,7 @@ export function DocumentActions({
   hasPayments,
   receipt,
   plainReceipt,
+  unpaidCommission,
 }: {
   id: string;
   step: NextStep;
@@ -37,6 +39,8 @@ export function DocumentActions({
   hasPayments: boolean;
   /** The invoice has no VAT, so its receipt is a plain one. */
   plainReceipt?: boolean;
+  /** Quotations: commission not yet paid (satang), which voiding cancels. */
+  unpaidCommission: number;
   /** Invoices: the receipt issued for it (null = none yet, undefined = not applicable). */
   receipt?: { id: string; number: string | null } | null;
 }) {
@@ -112,7 +116,7 @@ export function DocumentActions({
             </Button>
           )}
           {status === "issued" && !hasPayments && (
-            <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={pending} onClick={() => run(() => voidDocument(id), t.confirmVoid)}>
+            <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={pending} onClick={() => run(() => voidDocument(id), unpaidCommission > 0 ? t.confirmVoidCommission(formatTHB(unpaidCommission)) : t.confirmVoid)}>
               <XCircle /> {t.void}
             </Button>
           )}

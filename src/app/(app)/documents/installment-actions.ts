@@ -33,6 +33,13 @@ async function loadQuotation(supabase: Supa, id: string) {
 
 /* ------------------------------------------------------------------ plan */
 
+const SPLIT_LOCKS_PLAN = "Commission is split by these installments. Remove it before changing the plan, then record it again.";
+
+async function commissionIsSplit(supabase: Supa, quotationId: string) {
+  const { count } = await supabase.from("commissions").select("id", { count: "exact", head: true }).eq("quotation_id", quotationId).not("installment_id", "is", null);
+  return !!count;
+}
+
 /** Save or replace the installment plan of an issued quotation. Locked once an installment has a document. */
 async function saveInstallmentPlanImpl(quotationId: string, rows: { label: string; pctBps: number }[]): Promise<FormState> {
   const { supabase } = await requireUser();
@@ -44,6 +51,7 @@ async function saveInstallmentPlanImpl(quotationId: string, rows: { label: strin
 
   const { count } = await supabase.from("documents").select("id", { count: "exact", head: true }).eq("quotation_id", quotationId).neq("status", "void");
   if (count) return { error: "Installments already have invoices, so the plan can no longer change. Void those documents first." };
+  if (await commissionIsSplit(supabase, quotationId)) return { error: SPLIT_LOCKS_PLAN };
 
   const amounts = splitAmount(q.taxable, clean.map((r) => r.pctBps));
   const del = await supabase.from("installments").delete().eq("quotation_id", quotationId);
@@ -64,6 +72,7 @@ async function deleteInstallmentPlanImpl(quotationId: string): Promise<FormState
   const { supabase, user } = await requireUser();
   const { count } = await supabase.from("documents").select("id", { count: "exact", head: true }).eq("quotation_id", quotationId).neq("status", "void");
   if (count) return { error: "Installments already have invoices. Void those documents first." };
+  if (await commissionIsSplit(supabase, quotationId)) return { error: SPLIT_LOCKS_PLAN };
   const { data: removed, error } = await supabase.from("installments").delete().eq("quotation_id", quotationId).select("id");
   if (error) return { error: error.message };
   if (removed?.length) await supabase.from("audit_log").insert({ owner_id: user.id, document_id: quotationId, action: "installment_plan_removed" });
@@ -197,7 +206,7 @@ async function addCommissionImpl(quotationId: string, _: FormState, form: FormDa
   const rateBps = c.basis === "percent" ? Math.round((c.rate ?? 0) * 100) : undefined;
   const f = commissionFigures({ basis: c.basis, rateBps, fixed: c.fixed, whtBps: c.wht_bps }, q.taxable);
   if (f.amount <= 0) return { error: "The commission works out to ฿0.", values: submitted(form) };
-  const { error } = await supabase.from("commissions").insert({
+  const { data: added, error } = await supabase.from("commissions").insert({
     quotation_id: quotationId,
     payee_id: c.payee_id ?? null,
     payee_name: c.payee_name,
@@ -208,10 +217,27 @@ async function addCommissionImpl(quotationId: string, _: FormState, form: FormDa
     wht_bps: c.wht_bps,
     wht: f.wht,
     note: c.note,
-  });
+  }).select("id").single();
   if (error) return { error: error.message, values: submitted(form) };
+  if (form.get("split") === "on") {
+    const split = await supabase.rpc("split_commission", { p_id: added.id });
+    if (split.error) {
+      await supabase.from("commissions").delete().eq("id", added.id);
+      return { error: split.error.message, values: submitted(form) };
+    }
+  }
   refresh(quotationId);
   return { message: "Commission recorded." };
+}
+
+/** Split an unpaid commission over the quotation's installments, so each part is paid as the client pays. */
+async function splitCommissionImpl(commissionId: string): Promise<FormState> {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("split_commission", { p_id: commissionId });
+  if (error) return { error: error.message };
+  const { data: c } = await supabase.from("commissions").select("quotation_id").eq("id", commissionId).maybeSingle();
+  if (c) refresh(c.quotation_id);
+  return { message: `Commission split into ${data} installments.` };
 }
 
 const Paid = z.object({
@@ -260,6 +286,9 @@ export async function createReceiptFromInvoice(...args: Parameters<typeof create
 }
 export async function addCommission(...args: Parameters<typeof addCommissionImpl>): Promise<FormState> {
   return localizeState(await addCommissionImpl(...args), await getLocale());
+}
+export async function splitCommission(...args: Parameters<typeof splitCommissionImpl>): Promise<FormState> {
+  return localizeState(await splitCommissionImpl(...args), await getLocale());
 }
 export async function markCommissionPaid(...args: Parameters<typeof markCommissionPaidImpl>): Promise<FormState> {
   return localizeState(await markCommissionPaidImpl(...args), await getLocale());

@@ -73,6 +73,9 @@ export function installmentStage(installmentId: string, docs: LinkedDoc[]) {
   return { invoice, receipt, stage };
 }
 
+/** Whether the client has paid this installment, so its part of the commission is due. */
+export const clientHasPaid = (stage: InstallmentStage) => stage === "paid" || stage === "receipted";
+
 /* ------------------------------------------------------------------ commission */
 
 export interface CommissionInput {

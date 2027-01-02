@@ -607,6 +607,7 @@ try {
   await page.getByLabel("Saved payee").selectOption({ label: "คุณแนะนำ ลูกค้า · 10%" });
   if ((await page.getByLabel("Rate (%)").inputValue()) !== "10") fail("picking a payee should fill the default rate");
   if (!(await page.getByLabel("Payee bank account").inputValue()).includes("9876543210")) fail("picking a payee should fill the account");
+  await page.getByLabel(/Pay it by installment \(2 parts\)/).uncheck(); // one amount here; split below
   await page.getByText("฿3,589.00").waitFor(); // 10% of 37,000 = 3,700 − 3% = 3,589
   await page.getByRole("button", { name: "Record commission" }).click();
   await page.getByText("คุณแนะนำ ลูกค้า").first().waitFor();
@@ -672,6 +673,49 @@ try {
   psqlRaw(`delete from commissions where id = '${pendingId}'`);
   log("profiles and commissions on separate pages; two paid at once in cash, PromptPay QR for the total; cancelled QT drops out");
   log("payee profile + commission recorded, marked transferred, not on the document");
+
+  // 18d-2. Commission by installment: installment 1 is paid by the client, installment 2 is not billed
+  await page.goto(`${qUrl}?commission=open`);
+  await page.getByLabel("Payee", { exact: true }).fill("แบ่งงวด");
+  await page.getByLabel("Rate (%)").fill("10");
+  await page.getByLabel(/Pay it by installment/).uncheck();
+  await page.getByRole("button", { name: "Record commission" }).click();
+  await page.getByRole("button", { name: "Split by installment" }).click();
+  await page.getByText("Commission split into 2 installments.").waitFor();
+  const parts = page.locator("#commission-body").getByRole("listitem").filter({ hasText: "แบ่งงวด" }).filter({ hasText: /Installment \d\/2/ });
+  await parts.nth(1).waitFor();
+  if ((await parts.count()) !== 2) fail("the commission should have two parts");
+  for (const [i, t] of [[0, "Installment 1/2"], [0, "client has paid"], [0, "10% of ฿18,500.00"], [0, "฿1,850.00"], [1, "Installment 2/2"], [1, "client has not paid yet"], [1, "฿1,850.00"]])
+    if (!(await parts.nth(i).innerText()).includes(t)) fail(`commission part ${i + 1} should show ${t}`);
+  await shot("11c-commission-by-installment");
+  // Only the part the client has paid is due on the home page; the list shows both
+  await page.goto(`${BASE}/`);
+  await page.getByText("แบ่งงวด").first().waitFor();
+  if ((await page.getByText("แบ่งงวด").count()) !== 1) fail("only the due part should be on the to-do list");
+  await page.goto(`${BASE}/payees/commissions`);
+  await page.getByText("Installment 2 · client has not paid yet").waitFor();
+  await page.goto(`${qUrl}?commission=open`);
+  await parts.nth(0).getByRole("button", { name: "Mark transferred" }).click();
+  await parts.nth(0).getByText(/^Transferred \d{4}-\d{2}-\d{2}/).waitFor();
+  await page.goto(qUrl);
+  await page.getByRole("button", { name: /to transfer ฿1,850\.00/ }).waitFor();
+  // Voiding warns about the part still owed; declining keeps the quotation
+  let asked = "";
+  page.once("dialog", (d) => { asked = d.message(); d.dismiss(); });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Void", exact: true }).click();
+  if (!asked.includes("฿1,850.00")) fail(`voiding should warn about unpaid commission, got: ${asked}`);
+  // Recorded already split, with the last part taking the rounding
+  await page.goto(`${qUrl}?commission=open`);
+  await page.getByLabel("Payee", { exact: true }).fill("เศษสตางค์");
+  await page.getByLabel("Commission is").selectOption("fixed");
+  await page.getByLabel("Amount (THB)", { exact: true }).fill("100.01");
+  await page.getByRole("button", { name: "Record commission" }).click();
+  await page.locator("#commission-body").getByRole("listitem").filter({ hasText: "เศษสตางค์" }).nth(1).waitFor();
+  const odd = psqlRaw(`select string_agg(amount::text, ',' order by amount desc) from commissions where payee_name = 'เศษสตางค์' and quotation_id = '${qId}'`).stdout.trim();
+  if (odd !== "5001,5000") fail(`split amounts should add up to 10001, got ${odd}`);
+  psqlRaw(`delete from commissions where payee_name in ('แบ่งงวด', 'เศษสตางค์') and quotation_id = '${qId}'`);
+  log("commission split by installment: paid part by part, only the due part on the to-do list, void warns");
 
   // 18d. Contract from the issued quotation: edit, draft PDF, signing link, client signs online, sealed copy
   await page.goto(qUrl);

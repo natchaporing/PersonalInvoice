@@ -29,7 +29,8 @@ export async function loadTodos(supabase: Supa, paidByDoc: Map<string, number>, 
     receipted: new Set((linked ?? []).map((d) => d.source_document_id).filter((x): x is string => !!x)),
     installments: installments ?? [],
     installmentDocs: linked ?? [],
-    commissions,
+    // A part whose installment the client has not paid is not due yet.
+    commissions: commissions.filter((c) => c.part?.clientPaid !== false),
     today,
   });
 }

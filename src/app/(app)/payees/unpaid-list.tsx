@@ -62,10 +62,11 @@ export function UnpaidList({ rows, today, showPayee = true }: { rows: UnpaidRow[
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40">
-                    <td className="px-3 py-2"><input type="checkbox" aria-label={t.selectRow(r.number ?? t.quotation, r.payeeName)} className="size-4 accent-[var(--cobalt)]" checked={picked.has(r.id)} onChange={() => toggle(r.id)} /></td>
+                    <td className="px-3 py-2"><input type="checkbox" aria-label={t.selectRow([r.number ?? t.quotation, r.part && t.part(r.part.position)].filter(Boolean).join(" · "), r.payeeName)} className="size-4 accent-[var(--cobalt)]" checked={picked.has(r.id)} onChange={() => toggle(r.id)} /></td>
                     <td className="px-2 py-2">
                       <Link href={`/documents/${r.quotationId}`} className="num text-cobalt hover:underline">{r.number ?? t.quotation}</Link>
                       {r.issueDate && <div className="num text-[12px] text-muted-foreground">{r.issueDate}</div>}
+                      {r.part && <div className="text-[12px] text-muted-foreground">{t.part(r.part.position)}{!r.part.clientPaid && ` · ${t.waitingClient}`}</div>}
                     </td>
                     {showPayee && <td className="px-2 py-2">{r.payeeId ? <Link href={`/payees/${r.payeeId}`} className="hover:underline">{r.payeeName}</Link> : r.payeeName}</td>}
                     <td className="hidden px-2 py-2 text-muted-foreground sm:table-cell">{r.customer ?? "—"}</td>

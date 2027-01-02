@@ -569,7 +569,8 @@ const deleteDraftDocument = tool({
 const listUnpaidCommissions = tool({
   name: "list_unpaid_commissions",
   title: "Unpaid commissions",
-  description: "Commissions still to pay to payees, by quotation (cancelled quotations excluded). net = amount after withholding tax, in baht.",
+  description: "Commissions still to pay to payees, by quotation (cancelled quotations excluded). net = amount after withholding tax, in baht. " +
+    "installment is set when the commission is split by installment; client_paid false means that installment is not paid yet, so its part is not due.",
   input: z.object({ payee_id: z.string().uuid().optional() }),
   readOnly: true,
   async run({ supabase }, { payee_id }) {
@@ -578,6 +579,7 @@ const listUnpaidCommissions = tool({
       commissions: rows.map((r) => ({
         id: r.id, payee: r.payeeName, payee_id: r.payeeId, promptpay: r.promptpay, quotation: r.number, quotation_id: r.quotationId,
         customer: r.customer, quotation_date: r.issueDate, net: baht(r.net),
+        installment: r.part?.position ?? null, client_paid: r.part?.clientPaid ?? null,
       })),
       total_net: baht(rows.reduce((s, r) => s + r.net, 0)),
     };

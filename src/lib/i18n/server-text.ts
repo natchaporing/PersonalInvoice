@@ -46,6 +46,13 @@ const TH: Record<string, string> = {
   "That payee no longer exists.": "ไม่พบผู้รับรายนี้แล้ว",
   "The commission works out to ฿0.": "ค่านายหน้าคำนวณได้ ฿0",
   "Commission recorded.": "บันทึกค่านายหน้าแล้ว",
+  "Commission not found.": "ไม่พบค่านายหน้ารายการนี้",
+  "This commission is already marked transferred. Undo that before splitting it.": "รายการนี้บันทึกว่าโอนแล้ว ให้เลิกทำก่อนแบ่งงวด",
+  "This commission is already split by installment.": "รายการนี้แบ่งตามงวดแล้ว",
+  "The quotation has no installments to split by.": "ใบเสนอราคานี้ยังไม่ได้แบ่งงวด",
+  "The commission is too small to split.": "ค่านายหน้าน้อยเกินกว่าจะแบ่งงวด",
+  "Commission is split by these installments. Remove it before changing the plan, then record it again.":
+    "ค่านายหน้าแบ่งตามงวดเหล่านี้อยู่ ให้ลบค่านายหน้าก่อนแก้แผน แล้วบันทึกใหม่",
   "Choose the transfer date": "เลือกวันที่โอน",
   "Marked as transferred.": "บันทึกว่าโอนแล้ว",
   "Marked as not transferred.": "บันทึกว่ายังไม่โอน",
@@ -83,6 +90,7 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   [/^(.+) is required$/, (l) => `กรุณากรอก${label(l)}`],
   [/^(.+) must be a number$/, (l) => `${label(l)}ต้องเป็นตัวเลข`],
   [/^(.+) cannot be negative$/, (l) => `${label(l)}ติดลบไม่ได้`],
+  [/^Commission split into (\d+) installments\.$/, (n) => `แบ่งค่านายหน้าเป็น ${n} งวดแล้ว`],
 ];
 
 /** One message in the UI language. */

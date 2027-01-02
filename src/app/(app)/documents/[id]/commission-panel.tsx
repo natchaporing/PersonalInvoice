@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, QrCode, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, QrCode, Split, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { Field, FormMessage, SubmitButton } from "@/components/form";
@@ -10,12 +10,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input, NativeSelect } from "@/components/ui/input";
 import type { FormState } from "@/lib/domain/forms";
 import { useMessages } from "@/lib/i18n/client";
-import { commissionFigures } from "@/lib/domain/installments";
+import { clientHasPaid, commissionFigures } from "@/lib/domain/installments";
 import type { Tables } from "@/lib/supabase/database.types";
 import { formatTHB, thbToSatang } from "@/lib/thai/money";
 import { formatPromptPay, isPromptPayId, promptPayPayload } from "@/lib/thai/promptpay";
 import { cn } from "@/lib/utils";
-import { addCommission, deleteCommission, markCommissionPaid, undoCommissionPaid } from "../installment-actions";
+import { addCommission, deleteCommission, markCommissionPaid, splitCommission, undoCommissionPaid } from "../installment-actions";
+import type { InstallmentRow } from "./installments-panel";
 
 /** Withholding rates offered for commission, most common first. Labels come from the dictionary. */
 const WHT = [0, 300, 100, 200, 500];
@@ -66,12 +67,15 @@ function PaidForm({ id, today }: { id: string; today: string }) {
  * Commission owed on a quotation: internal bookkeeping only, never printed on any document.
  * Collapsed by default so it stays out of the way; the header still shows what is left to transfer.
  */
-export function CommissionPanel({ quotationId, taxable, rows, today, payees, defaultOpen = false }: { quotationId: string; taxable: number; rows: Tables<"commissions">[]; today: string; payees: Tables<"commission_payees">[]; defaultOpen?: boolean }) {
+export function CommissionPanel({ quotationId, taxable, rows: unsorted, installments, today, payees, defaultOpen = false }: { quotationId: string; taxable: number; rows: Tables<"commissions">[]; installments: InstallmentRow[]; today: string; payees: Tables<"commission_payees">[]; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const [msg, setMsg] = useState<FormState>({});
   const m = useMessages();
   const t = m.docs.commission;
   const [pending, start] = useTransition();
+  const partOf = (r: Tables<"commissions">) => installments.find((i) => i.id === r.installment_id);
+  // The parts of one commission share its created_at, so they stay together in installment order.
+  const rows = [...unsorted].sort((a, b) => a.created_at.localeCompare(b.created_at) || (partOf(a)?.position ?? 0) - (partOf(b)?.position ?? 0));
   const owed = rows.filter((r) => !r.paid_on).reduce((s, r) => s + r.amount - r.wht, 0);
   const paid = rows.filter((r) => r.paid_on).reduce((s, r) => s + r.amount - r.wht, 0);
   const run = (fn: () => Promise<FormState>) => start(async () => setMsg(await fn()));
@@ -107,7 +111,7 @@ export function CommissionPanel({ quotationId, taxable, rows, today, payees, def
                     <span>
                       {r.payee_id ? <Link href={`/payees/${r.payee_id}`} className="font-medium text-cobalt hover:underline">{r.payee_name}</Link> : <span className="font-medium">{r.payee_name}</span>}
                       {r.payee_account && <span className="text-muted-foreground"> · {r.payee_account}</span>}
-                      <span className="num text-muted-foreground"> · {r.basis === "percent" ? t.percentOf((r.rate_bps ?? 0) / 100, formatTHB(taxable)) : t.fixed}</span>
+                      <span className="num text-muted-foreground"> · {r.basis === "percent" ? t.percentOf((r.rate_bps ?? 0) / 100, formatTHB(partOf(r)?.amount ?? taxable)) : t.fixed}</span>
                     </span>
                     <span className="num">
                       ฿{formatTHB(r.amount)}
@@ -115,6 +119,12 @@ export function CommissionPanel({ quotationId, taxable, rows, today, payees, def
                       {r.wht > 0 && <span className="font-semibold">฿{formatTHB(r.amount - r.wht)}</span>}
                     </span>
                   </div>
+                  {partOf(r) && (
+                    <div className="text-muted-foreground">
+                      <span className="text-foreground">{t.part(partOf(r)!.position, installments.length)}</span> · {partOf(r)!.label} ·{" "}
+                      {clientHasPaid(partOf(r)!.stage) ? <span className="text-ok">{t.clientPaid}</span> : t.clientNotPaid}
+                    </div>
+                  )}
                   {r.note && <div className="text-muted-foreground">{r.note}</div>}
                   {r.paid_on ? (
                     <div className="flex flex-wrap items-center gap-2 text-ok">
@@ -126,10 +136,15 @@ export function CommissionPanel({ quotationId, taxable, rows, today, payees, def
                       {promptPayOf(r.payee_id) && <PromptPayQr id={promptPayOf(r.payee_id)!} amount={r.amount - r.wht} />}
                       <div className="flex flex-wrap items-end justify-between gap-2">
                         <PaidForm id={r.id} today={today} />
-                        <Button variant="ghost" size="icon" aria-label={t.removeAria(r.payee_name)} disabled={pending}
-                          onClick={() => confirm(t.confirmRemove) && run(() => deleteCommission(r.id))}>
-                          <Trash2 />
-                        </Button>
+                        <span className="flex items-center gap-1">
+                          {!r.installment_id && installments.length > 1 && (
+                            <Button variant="ghost" size="sm" disabled={pending} onClick={() => run(() => splitCommission(r.id))}><Split /> {t.split}</Button>
+                          )}
+                          <Button variant="ghost" size="icon" aria-label={t.removeAria(r.payee_name)} disabled={pending}
+                            onClick={() => confirm(t.confirmRemove) && run(() => deleteCommission(r.id))}>
+                            <Trash2 />
+                          </Button>
+                        </span>
                       </div>
                     </>
                   )}
@@ -141,7 +156,7 @@ export function CommissionPanel({ quotationId, taxable, rows, today, payees, def
         )}
 
         {/* Remounted after each new commission so the form starts empty. */}
-        <CommissionForm key={rows.length} quotationId={quotationId} taxable={taxable} payees={payees} />
+        <CommissionForm key={rows.length} quotationId={quotationId} taxable={taxable} payees={payees} parts={installments.length} />
       </CardContent>
     </Card>
   );
@@ -150,7 +165,7 @@ export function CommissionPanel({ quotationId, taxable, rows, today, payees, def
 const accountText = (p: Tables<"commission_payees">) =>
   [p.bank_name, p.bank_account_number, p.bank_account_name, p.promptpay_id && `PromptPay ${formatPromptPay(p.promptpay_id)}`].filter(Boolean).join(" · ");
 
-function CommissionForm({ quotationId, taxable, payees }: { quotationId: string; taxable: number; payees: Tables<"commission_payees">[] }) {
+function CommissionForm({ quotationId, taxable, payees, parts }: { quotationId: string; taxable: number; payees: Tables<"commission_payees">[]; parts: number }) {
   const [state, action] = useActionState<FormState, FormData>(addCommission.bind(null, quotationId), {});
   const [payeeId, setPayeeId] = useState("");
   const [name, setName] = useState(state.values?.payee_name ?? "");
@@ -214,6 +229,12 @@ function CommissionForm({ quotationId, taxable, payees }: { quotationId: string;
       <Field label={t.note2} htmlFor="c_note">
         <Input id="c_note" name="note" defaultValue={state.values?.note ?? ""} />
       </Field>
+      {parts > 1 && (
+        <label className="flex items-center gap-2 sm:col-span-2">
+          <input type="checkbox" name="split" className="size-4 accent-[var(--cobalt)]" defaultChecked />
+          {t.splitNew(parts)}
+        </label>
+      )}
       <div className="num text-muted-foreground sm:col-span-2">
         {t.preview(formatTHB(preview.amount), preview.wht > 0 ? formatTHB(preview.wht) : "")} <span className="font-semibold text-foreground">฿{formatTHB(preview.net)}</span>
       </div>

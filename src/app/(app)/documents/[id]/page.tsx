@@ -96,6 +96,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
             hasPayments={payments.length > 0}
             receipt={doc.doc_type === "invoice" && (doc.status === "issued" || doc.status === "paid") ? receipt ?? null : undefined}
             plainReceipt={doc.vat === 0}
+            unpaidCommission={(commissions.data ?? []).filter((c) => !c.paid_on).reduce((s, c) => s + c.amount - c.wht, 0)}
           />
 
           <Card>
@@ -143,7 +144,7 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
             </div>
           )}
           {isQuotation && doc.status !== "void" && (
-            <CommissionPanel quotationId={id} taxable={doc.taxable} rows={commissions.data ?? []} today={today} payees={payees.data ?? []} defaultOpen={commission === "open"} />
+            <CommissionPanel quotationId={id} taxable={doc.taxable} rows={commissions.data ?? []} installments={installmentRows} today={today} payees={payees.data ?? []} defaultOpen={commission === "open"} />
           )}
           {isQuotation && doc.status !== "void" && (
             <ContractPanel quotationId={id} issued={doc.status === "issued" || doc.status === "paid"} contracts={contractRows ?? []} />

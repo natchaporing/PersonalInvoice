@@ -280,6 +280,7 @@ export type Database = {
           basis: string
           created_at: string
           id: string
+          installment_id: string | null
           note: string | null
           owner_id: string
           paid_on: string | null
@@ -297,6 +298,7 @@ export type Database = {
           basis: string
           created_at?: string
           id?: string
+          installment_id?: string | null
           note?: string | null
           owner_id?: string
           paid_on?: string | null
@@ -314,6 +316,7 @@ export type Database = {
           basis?: string
           created_at?: string
           id?: string
+          installment_id?: string | null
           note?: string | null
           owner_id?: string
           paid_on?: string | null
@@ -325,7 +328,15 @@ export type Database = {
           wht?: number
           wht_bps?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "commissions_installment_id_fkey"
+            columns: ["installment_id"]
+            isOneToOne: false
+            referencedRelation: "installments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       contracts: {
         Row: {
@@ -914,6 +925,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      split_commission: {
+        Args: { p_id: string }
+        Returns: number
+      }
       mcp_register_client: {
         Args: { p_id: string; p_name: string; p_redirect_uris: string[] }
         Returns: undefined
